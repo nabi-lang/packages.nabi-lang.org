@@ -9,4 +9,9 @@ Site {
     docs: "https://docs.nabi-lang.org",
     cache: ".cache",
     out: "public",
+    // Search console verification, a <meta name> to its code, on every
+    // page: "google-site-verification", "msvalidate.01" (Bing),
+    // "naver-site-verification", "baidu-site-verification",
+    // "yandex-verification".
+    verify: {},
 }

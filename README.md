@@ -253,7 +253,7 @@ The source is untrusted, so it is only scanned (`web::apidoc`), never built or r
 
 ## Structured data
 
-Each package page and tab carries JSON-LD for search engines: the package as a schema.org `SoftwareSourceCode` (name, description, version, the fetched repository as `codeRepository`, license, keywords, authors by name, `datePublished` and `dateModified` from the version dates; a version page's own version), and a `BreadcrumbList` of its trail (Packages, the package, the version, the tab); a category or keyword page has its breadcrumbs. The sitemap gives each page a `<lastmod>`: a package's pages the latest version's date, a version page its own, a category or keyword page its newest package's, the home page, the list and the two indexes the newest of all.
+Each package page and tab carries JSON-LD for search engines: the package as a schema.org `SoftwareSourceCode` (name, description, version, the fetched repository as `codeRepository`, license, keywords, authors by name, `datePublished` and `dateModified` from the version dates; a version page's own version), and a `BreadcrumbList` of its trail (Packages, the package, the version, the tab); a category or keyword page has its breadcrumbs. The sitemap gives each page a `<lastmod>`: a package's pages the latest version's date, a version page its own, a category or keyword page its newest package's, the home page, the list and the two indexes the newest of all. Every page is in every language, so each sitemap entry names the four (`xhtml:link`, with `x-default` on the English one), as the pages' hreflang links do; each page also says its language in `<meta http-equiv="Content-Language">` (`zh-CN`, `zh-TW` for Chinese) for Baidu and Bing.
 
 ## Link previews
 
@@ -261,7 +261,23 @@ og:image and twitter:image carry `?v=<card version>`: the first 10 hex digits of
 
 ## Configuration
 
-Edit `site.nabion` (NABION). Key fields: `title`, `tagline`, `description`, `index`, `index_repo`, `base_url`, `docs`, `home`, `cache`, `out`.
+Edit `site.nabion` (NABION). Key fields: `title`, `tagline`, `description`, `index`, `index_repo`, `base_url`, `docs`, `home`, `cache`, `out`, `verify`.
+
+### Search consoles
+
+The search consoles verify the host by a `<meta>` tag on its home page. Their codes go in `verify`, a tag name to the code of the console's "HTML tag" method, and the tags go on every page, the server's included. Empty, no tags.
+
+```nabion
+verify: {
+    "google-site-verification": "<Google Search Console code>",
+    "msvalidate.01": "<Bing Webmaster Tools code>",
+    "naver-site-verification": "<Naver Search Advisor code>",
+    "baidu-site-verification": "<Baidu Ziyuan code>",
+    "yandex-verification": "<Yandex Webmaster code>",
+},
+```
+
+A name not in the list stops the build and the server (`web::seo::VERIFY`). The change reaches the live site with the next deploy; then press Verify in the console. Submit `https://packages.nabi-lang.org/sitemap.xml` there too.
 
 ## Layout
 
