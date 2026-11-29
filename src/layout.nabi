@@ -273,7 +273,7 @@ pub fn page_desc(site: Site, out: str, title: str, about: str, body: str, img: s
     f"<!doctype html>
 <html lang=\"{lg.code()}\" class=\"nb lt\">
 <head>
-{chrome::head(chrome::Head { title: full, site: name, desc: desc, url: canon, img: ogimg, img_w: site.og_w, img_h: site.og_h, alt: ogalt, asset: |n| asset(site, n), extra: alts, lang: lg })}{ld}</head>
+{chrome::head(chrome::Head { title: full, site: name, desc: desc, url: canon, img: ogimg, img_w: site.og_w, img_h: site.og_h, alt: ogalt, asset: |n| asset(site, n), extra: alts + site.verify_tags, lang: lg })}{ld}</head>
 <body>
 <a class=\"skip\" href=\"#content\">{lg.words().skip}</a>
 <header class=\"hdr\">

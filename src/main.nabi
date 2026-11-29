@@ -71,11 +71,27 @@ pub struct Site {
     /// (asset_versions; a string, so the server threads can share it), set
     /// on load.
     pub assets: str = "";
+    /// The search consoles' verification tags, every page's, from
+    /// site.nabion's `verify` (a `<meta name>` of web::seo::VERIFY to its
+    /// code); set on load.
+    pub verify_tags: str = "";
 }
 
-/// site.nabion, with the home card's version and size.
+/// site.nabion, with the home card's version and size and the
+/// verification tags of its `verify`.
 fn load_site() throws -> Site {
-    let site: Site = try nabion::from_str(try fs::read_to_str("site.nabion"));
+    let v = try nabion::parse(try fs::read_to_str("site.nabion"));
+    let codes: Dict<str, str> = Dict::new();
+    if let nabion::Value::Struct { name: _, fields } = v {
+        if let given: nabion::Value = fields.get("verify") {
+            codes = try nabion::from_value(given) catch e { throw ValueError::new(f"site.nabion: verify: {e}"); };
+            fields.remove("verify");
+        }
+    }
+    let unknown = web::seo::unknown_verify(codes);
+    if !unknown.is_empty() { throw ValueError::new(f"site.nabion: verify: no search console uses {unknown.join(", ")}; write one of {web::seo::VERIFY.join(", ")}"); }
+    let site: Site = try nabion::from_value(v);
+    site.verify_tags = web::seo::verify_meta(codes);
     if site.release.is_empty() { site.release = nabic_release(); }
     site.og = og_version(try og_inputs("home.html"), "");
     let (w, h) = try png_size("static/og.png");
@@ -451,15 +467,16 @@ fn main() throws {
         if layout::lang_of(out).path("404.html") != out { outs.push(out); }
     }
     outs.sort_by(|a: str, b: str| layout::url(a).cmp(layout::url(b)));
-    let map = StrBuf::new();
-    map.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    // Every page is in every language: each entry names the others, as
+    // the pages' hreflang links do.
+    let map: List<web::seo::Url> = List::new();
     for out in outs {
-        let at = lastmod.get(out) ?? "";
-        let lm = if at.is_empty() { "" } else { f"<lastmod>{markdown::esc(at)}</lastmod>" };
-        map.push_str(f"<url><loc>{markdown::esc(site.base_url + layout::url(out))}</loc>{lm}</url>\n");
+        let en = lang::split(out).1;
+        let alts: List<(lang::Lang, str)> = List::new();
+        for lg in lang::ALL { alts.push((lg, site.base_url + layout::url(layout::in_lang(en, lg)))); }
+        map.push(web::seo::Url { loc: site.base_url + layout::url(out), lastmod: lastmod.get(out) ?? "", alts: alts });
     }
-    map.push_str("</urlset>\n");
-    try write(out_root, "sitemap.xml", map.to_str());
+    try write(out_root, "sitemap.xml", web::seo::sitemap(map));
     let robots = StrBuf::new();
     robots.push_str("User-agent: *\n");
     for lg in lang::ALL { robots.push_str(f"Disallow: {layout::lp(lg, "/me")}\n"); }
