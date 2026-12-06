@@ -50,6 +50,32 @@ JSON을 요청하지 않으면 답은 `nabi.nabion`의 형식인 NABION(`applica
 
 `GET /api/v1/native/<name>`은 네이티브 패키지(index가 설명하는 C 라이브러리)에 대해 같은 답을 줍니다. 보관본은 없고, 내려받기 수는 0입니다.
 
+## 검색
+
+`GET /api/v1/search?q=<words>`
+
+이름, 설명, 키워드에 `q`의 모든 단어(공백으로 나눔)가 들어 있는 패키지를 `nabi search`처럼 나열합니다. 대소문자는 가리지 않고, `-`와 `_`는 같습니다. 이름에 모든 단어가 있는 패키지가 먼저, 그다음 나머지가 오며, 각각 이름순입니다. 최대 100개입니다. `native=1`을 붙이면 네이티브 패키지도 넣습니다(기본값 `native=0`은 넣지 않습니다). 모든 버전이 철회된 패키지는 빠집니다.
+
+답은 언제나 JSON이며, 다음 항목의 목록입니다.
+
+| 필드 | 뜻 |
+|------|----|
+| `name` | 패키지 이름 |
+| `version` | 최신 버전(철회되지 않은 가장 높은 버전, 프리릴리스보다 릴리스 우선) |
+| `description` | 사이트에 보이는 설명. 없으면 `""` |
+| `keywords` | 공개할 때의 키워드 |
+| `native` | 네이티브 패키지인지 |
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
+```
+
+```json
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+```
+
+`q`가 없거나 비었거나, 256바이트보다 길거나, 단어가 16개보다 많거나, `native`가 `0`이나 `1`이 아니면 `{"message": ".."}`와 함께 400입니다. 레지스트리가 패키지 목록을 만드는 동안에는 503입니다.
+
 ## README
 
 `GET /api/v1/packages/<name>/<version>/readme`
@@ -108,7 +134,7 @@ README에 넣을 최신 버전의 SVG 배지입니다. 패키지 페이지에 Ma
 
 | 상태 | 언제 |
 |------|------|
-| 400 | 잘못된 `format` |
+| 400 | 잘못된 `format`, 또는 잘못된 검색(검색 참고) |
 | 401, 403 | 토큰 없이, 또는 이 패키지를 삭제할 수 없는 토큰으로 삭제를 요청했을 때 |
 | 404 | 그런 패키지, 버전, README, 보관본, 문서, 경로가 없을 때 |
 | 405 | `GET`, `HEAD`(버전에는 `DELETE`) 말고 다른 메서드 |

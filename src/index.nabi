@@ -438,7 +438,7 @@ fn is_target(s: str) -> bool {
 /// A `Package { .. }` line, checked.
 fn check_package(f: Dict<str, Value>) throws (ApiError) -> (str, str) {
     if f.contains_key("official") { throw bad("`official` is set by the registry, not sent with a publish; leave it out of the entry"); }
-    try only(f, ["name", "version", "deps", "features", "source", "tree", "yanked", "nabi_version", "links"], "Package");
+    try only(f, ["name", "version", "deps", "features", "source", "path", "tree", "yanked", "nabi_version", "links"], "Package");
     // Normal dependencies: whether each is optional.
     let normal: Dict<str, bool> = Dict::new();
     let name = try str_field(f, "name", "Package");
@@ -489,8 +489,11 @@ fn check_package(f: Dict<str, Value>) throws (ApiError) -> (str, str) {
         }
     }
     if !ok { throw bad("a package's source is `Dep::git(\"https://..\", rev: \"<40-hex commit>\")`"); }
+    if let p: str = try opt_str(f, "path", "Package") {
+        if !is_repo_path(p) { throw bad(path_refused(p)); }
+    }
     let tree = try str_field(f, "tree", "Package");
-    if !is_hex(tree, [40usize]) { throw bad("`tree` is the commit's git tree hash (40 hex digits)"); }
+    if !is_hex(tree, [40usize]) { throw bad("`tree` is the git tree hash (40 hex digits) of the commit, or of its `path`"); }
     try not_yanked(f, "Package");
     let nv = (try opt_str(f, "nabi_version", "Package")) ?? { throw bad("a version needs `nabi_version: \"x.y.z\"`, the oldest nabi it builds with; set `nabi_version` in nabi.nabion and publish again"); };
     if !is_nabi_version(nv) { throw bad(f"`nabi_version: \"{nv}\"` is not a toolchain version: write all three parts, e.g. `nabi_version: \"0.1.0\"`"); }
@@ -597,6 +600,15 @@ fn is_rel_path(p: str) -> bool {
         if s.is_empty() || s == "." || s == ".." { return false; }
     }
     true
+}
+
+/// A package's `path` in its repository (`"pkgs/geom"`), as `nabi`
+/// takes it: a path inside the tree, and no `:` (git's `<rev>:<path>`).
+pub fn is_repo_path(p: str) -> bool { is_rel_path(p) && !p.contains(":") }
+
+/// The refusal of a bad `path`, in `nabi`'s words.
+fn path_refused(p: str) -> str {
+    f"`path` \"{p}\" is not a directory in the repository: write it relative to the root, `/`-separated, without `.` or `..` (`\"pkgs/geom\"`)"
 }
 
 /// String `k` of `f`, at most `max` bytes; `""` when absent.
@@ -902,25 +914,33 @@ pub fn fetch_source(cache: str, url: str, rev: str, protocols: str) throws (ApiE
 
 /// A package's source commit, fetched into `cache` (fetch_source), is a
 /// package (has `src/lib.nabi`, `src/main.nabi` or both) whose tree hash
-/// is the line's `tree`. The repository that holds it; "" for a native package.
+/// is the line's `tree`; with a `path`, the directory `path` of the
+/// commit is (`<rev>:<path>`). The repository that holds it; "" for a
+/// native package.
 pub fn check_source(cache: str, e: Entry, protocols: str) throws (ApiError) -> str {
     if e.native { return ""; }
     let (_, v) = try packages::parse_line(e.line) catch x { throw bad(x.msg); };
     let db = try fetch_source(cache, v.url, v.rev, protocols);
-    if !packages::has_file(db, v.rev, "src/lib.nabi") && !packages::has_file(db, v.rev, "src/main.nabi") {
-        throw bad("not a package: no src/lib.nabi (a library) or src/main.nabi (an executable)");
+    let at = packages::treeish(db, v.rev, v.path) ?? { throw bad(f"`path` \"{v.path}\" is not a directory in commit {v.rev}"); };
+    let under = if v.path.is_empty() { "" } else { f" under `path` {v.path}" };
+    if !packages::has_file(db, at, "src/lib.nabi") && !packages::has_file(db, at, "src/main.nabi") {
+        throw bad(f"not a package: no src/lib.nabi (a library) or src/main.nabi (an executable){under}");
     }
-    let tree = packages::tree_of(db, v.rev) ?? "";
-    if tree != v.tree { throw bad(f"`tree` {v.tree} is not the tree hash of commit {v.rev} ({tree})"); }
+    let tree = packages::tree_of(db, at) ?? "";
+    if tree != v.tree {
+        let of = if v.path.is_empty() { f"commit {v.rev}" } else { f"{v.rev}:{v.path}" };
+        throw bad(f"`tree` {v.tree} is not the tree hash of {of} ({tree})");
+    }
     db
 }
 
 /// The most a source archive may be.
 pub const MAX_ARCHIVE: i64 = 67108864i64;
 
-/// Write `git archive` of `rev` in repository `db` to `out` (gzipped tar,
-/// every path under `prefix/`), at most MAX_ARCHIVE: its SHA-256 and
-/// size.
+/// Write `git archive` of `rev` (a commit, or `<rev>:<path>` for a
+/// package below its repository's root) in repository `db` to `out`
+/// (gzipped tar, every path under `prefix/`), at most MAX_ARCHIVE: its
+/// SHA-256 and size.
 pub fn archive(db: str, rev: str, out: str, prefix: str) throws (ApiError) -> (str, i64) {
     let dir = web::build::dir_of(out);
     try fs::create_dir_all(dir) catch x { throw err(500, f"archive: {x}"); };
@@ -1218,6 +1238,38 @@ fn entries() {
     expect(status_of(nat.replace("\"static\"", "\"shared\"")) == 400, "link kind");
 }
 
+#[test]
+fn entry_paths() {
+    let rev = "4f0c2a9e1b7d3c58a6e09f21d4b8c7a3e5f60123";
+    let root = f"Package {{ name: \"geom\", version: \"0.3.1\", deps: [], source: Dep::git(\"https://github.com/o/geom\", rev: \"{rev}\"), tree: \"{rev}\", yanked: false, nabi_version: \"0.2.1\" }}";
+    // `path` after `source`, as `nabi publish` writes it; kept as sent.
+    let sub = root.replace("), tree:", "), path: \"pkgs/geom\", tree:");
+    let e = try parse_entry(sub) catch x { panic(x.msg); };
+    expect(e.line == sub, f"path line: {e.line}");
+    let (_, v) = try packages::parse_line(e.line) catch x { panic(x.msg); };
+    expect(v.path == "pkgs/geom", v.path);
+    let (_, r) = try packages::parse_line(root) catch x { panic(x.msg); };
+    expect(r.path.is_empty(), "no path: the root");
+    expect(status_of(root.replace("), tree:", "), path: \"geom\", tree:")) == 200, "one name");
+    // Refused as `nabi` refuses them.
+    for bad in ["", ".", "..", "./a", "a/.", "../geom", "a/../b", "a//b", "/abs", "a/", "a\\\\b", "c:/x", "a/b:c"] {
+        let line = root.replace("), tree:", f"), path: \"{bad}\", tree:");
+        let msg = try {
+            _ = parse_entry(line);
+            ""
+        } catch x { x.msg };
+        expect(msg.starts_with("`path` \"") && msg.contains("\" is not a directory in the repository: write it relative to the root"), f"{bad}: {msg}");
+    }
+    expect(status_of(root.replace("), tree:", "), path: 3, tree:")) == 400, "a string");
+    // The index refuses such a line when it reads it, too.
+    let read = try {
+        _ = packages::parse_line(root.replace("), tree:", "), path: \"../x\", tree:"));
+        ""
+    } catch x { x.msg };
+    expect(read.contains("is not a directory in the repository"), read);
+    expect(is_repo_path("pkgs/geom") && !is_repo_path("a".repeat(300)), "repo paths");
+}
+
 #[cfg(test)]
 fn sh(args: List<str>) -> str {
     let o = try! std::process::Command::new(args[0]).args(args[1:args.len()].to_list()).output();
@@ -1288,6 +1340,59 @@ fn sources() {
     let (sum, size) = try archive(db, lib, t + "/arch/geom/0.1.0.tar.gz", "geom-0.1.0") catch e { panic(e.msg); };
     expect(sum.len() == 64 && size > 0i64 && fs::exists(t + "/arch/geom/0.1.0.tar.gz") && !fs::exists(t + "/arch/geom/0.1.0.tar.gz.tmp"), sum);
     expect(sh(["tar", "-tzf", t + "/arch/geom/0.1.0.tar.gz"]).contains("geom-0.1.0/src/lib.nabi"), "archive paths");
+    try! fs::remove_dir_all(t);
+}
+
+/// A package below its repository's root: the files and `tree` of its
+/// `path`, and the archive of that directory alone.
+#[test]
+fn sources_in_path() {
+    let t = std::env::temp_dir().as_str() + f"/packages-sub-{std::process::id()}";
+    let m = t + "/mono";
+    let entry = |rev: str, path: str, tree: str| Entry { name: "geom", version: "0.1.0", native: false, file: "ge/om/geom", line: f"Package {{ name: \"geom\", version: \"0.1.0\", source: Dep::git(\"{m}\", rev: \"{rev}\"), path: \"{path}\", tree: \"{tree}\" }}" };
+    try! fs::create_dir_all(m + "/pkgs/geom/src");
+    try! fs::create_dir_all(m + "/pkgs/notes");
+    try! fs::write(m + "/README.md", "the repository\n");
+    try! fs::write(m + "/pkgs/notes/todo.txt", "x\n");
+    try! fs::write(m + "/pkgs/geom/src/lib.nabi", "pub fn f() -> i32 { 1 }\n");
+    _ = sh(["git", "-C", m, "init", "-q"]);
+    _ = sh(["git", "-C", m, "add", "-A"]);
+    _ = sh(["git", "-C", m, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"]);
+    let c = sh(["git", "-C", m, "rev-parse", "HEAD"]);
+    let sub = sh(["git", "-C", m, "rev-parse", "HEAD:pkgs/geom"]);
+    let whole = sh(["git", "-C", m, "rev-parse", "HEAD:"]);
+    let db = try check_source(t + "/cache", entry(c, "pkgs/geom", sub), "file") catch e { panic(e.msg); };
+    // The commit's own tree is not the package's.
+    let wrong = try {
+        _ = check_source(t + "/cache", entry(c, "pkgs/geom", whole), "file");
+        ""
+    } catch e { e.msg };
+    expect(wrong == f"`tree` {whole} is not the tree hash of {c}:pkgs/geom ({sub})", wrong);
+    // No package there, or no such directory.
+    let none_there = try {
+        _ = check_source(t + "/cache", entry(c, "pkgs/notes", sh(["git", "-C", m, "rev-parse", "HEAD:pkgs/notes"])), "file");
+        ""
+    } catch e { e.msg };
+    expect(none_there == "not a package: no src/lib.nabi (a library) or src/main.nabi (an executable) under `path` pkgs/notes", none_there);
+    let missing = try {
+        _ = check_source(t + "/cache", entry(c, "pkgs/nope", sub), "file");
+        ""
+    } catch e { e.msg };
+    expect(missing == f"`path` \"pkgs/nope\" is not a directory in commit {c}", missing);
+    let file = try {
+        _ = check_source(t + "/cache", entry(c, "README.md", sub), "file");
+        ""
+    } catch e { e.msg };
+    expect(file == f"`path` \"README.md\" is not a directory in commit {c}", file);
+    // The archive holds the directory alone, under the prefix.
+    let out = t + "/arch/geom/0.1.0.tar.gz";
+    let (sum, size) = try archive(db, packages::archive_rev(c, "pkgs/geom"), out, "geom-0.1.0") catch e { panic(e.msg); };
+    expect(sum.len() == 64 && size > 0i64, sum);
+    let listing = sh(["tar", "-tzf", out]);
+    expect(listing.contains("geom-0.1.0/src/lib.nabi") && !listing.contains("README.md") && !listing.contains("pkgs/"), listing);
+    // The tree git reads its files from.
+    let at = packages::treeish(db, c, "pkgs/geom") ?? "";
+    expect(at == sub && packages::has_file(db, at, "src/lib.nabi") && packages::treeish(db, c, "") == c && packages::treeish(db, c, "README.md") is none, at);
     try! fs::remove_dir_all(t);
 }
 

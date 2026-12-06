@@ -38,6 +38,10 @@ pub struct Version {
     pub deps: List<Req>;
     pub url: str;
     pub rev: str;
+    /// The package's directory in the repository (`"pkgs/geom"`); `""`:
+    /// its root.
+    pub path: str = "";
+    /// The tree hash of the commit, or of its `path`.
     pub tree: str;
     pub yanked: bool;
     /// The oldest toolchain that builds it (`x.y.z`) and the native library
@@ -424,6 +428,8 @@ pub fn parse_line(line: str) throws (LineError) -> (str, Version) {
         }
     }
     if url.is_empty() || !is_hex40(rev) { throw bad("`source` is `Dep::git(\"<url>\", rev: \"<commit>\")`"); }
+    let path = get_str(f, "path") ?? "";
+    if f.contains_key("path") && !pkg::index::is_repo_path(path) { throw bad(f"`path` \"{path}\" is not a directory in the repository"); }
     let yanked = false;
     if let y: Value = f.get("yanked") {
         if let Value::Bool(b) = y { yanked = b; }
@@ -445,7 +451,7 @@ pub fn parse_line(line: str) throws (LineError) -> (str, Version) {
             features.push((fname, on));
         }
     }
-    (name, Version { version: version, deps: deps, url: url, rev: rev, tree: get_str(f, "tree") ?? "", yanked: yanked, nabi_version: get_str(f, "nabi_version") ?? "", links: get_str(f, "links") ?? "", features: features, official: official })
+    (name, Version { version: version, deps: deps, url: url, rev: rev, path: path, tree: get_str(f, "tree") ?? "", yanked: yanked, nabi_version: get_str(f, "nabi_version") ?? "", links: get_str(f, "links") ?? "", features: features, official: official })
 }
 
 /// `git args..`; its stdout, or none when it fails or cannot start.
@@ -557,7 +563,21 @@ pub fn fetch_commit(cache: str, url: str, rev: str) -> str | none {
 /// Whether commit `rev` in repository `db` has the file `path`.
 pub fn has_file(db: str, rev: str, path: str) -> bool { git(["-C", db, "cat-file", "-e", f"{rev}:{path}"]) is str }
 
-/// The tree hash of commit `rev` in repository `db`.
+/// What git reads a version's files from in repository `db`: commit
+/// `rev`, or for a package below its repository's root the tree of
+/// `path` in it, by its hash (`<it>:<file>` then reads a file of the
+/// package). None when `path` is not a directory of the commit.
+pub fn treeish(db: str, rev: str, path: str) -> str | none {
+    if path.is_empty() { return rev; }
+    let t = (git(["-C", db, "rev-parse", "--verify", "-q", f"{rev}:{path}"]) ?? { return none; }).trim();
+    if (git(["-C", db, "cat-file", "-t", t]) ?? "").trim() != "tree" { return none; }
+    t
+}
+
+/// What `git archive` takes for a version: `rev`, or `<rev>:<path>`.
+pub fn archive_rev(rev: str, path: str) -> str { if path.is_empty() { rev } else { f"{rev}:{path}" } }
+
+/// The tree hash of commit (or tree) `rev` in repository `db`.
 pub fn tree_of(db: str, rev: str) -> str | none {
     match git(["-C", db, "rev-parse", rev + "^{tree}"]) {
         t: str => t.trim(),
@@ -566,9 +586,9 @@ pub fn tree_of(db: str, rev: str) -> str | none {
 }
 
 /// README text of `name` `version`: as sent with its publish, else from
-/// `url` at `rev`, cached by commit. A failed fetch is not cached, so the
-/// next online build tries again.
-fn readme_text(r: Readmes, name: str, version: str, url: str, rev: str) -> str {
+/// `url` at `rev` (in its directory `path`), cached by commit. A failed
+/// fetch is not cached, so the next online build tries again.
+fn readme_text(r: Readmes, name: str, version: str, url: str, rev: str, path: str) -> str {
     if !r.data.is_empty() {
         let sent = meta::readme_file(r.data, key_of(name), version);
         if fs::exists(sent) { return try fs::read_to_str(sent) catch _ { "" }; }
@@ -577,16 +597,20 @@ fn readme_text(r: Readmes, name: str, version: str, url: str, rev: str) -> str {
         let p = f"{r.fixed}/{name}.md";
         return if fs::exists(p) { try fs::read_to_str(p) catch _ { "" } } else { "" };
     }
-    let cached = f"{r.cache}/readme/{name}/{rev}.md";
+    let cached = f"{r.cache}/readme/{name}/{rev}{if path.is_empty() { "" } else { "-" + path.replace("/", "-") }}.md";
     if fs::exists(cached) { return try fs::read_to_str(cached) catch _ { "" }; }
     if r.offline || !fetchable(url) { return ""; }
     let db = fetch_commit(r.cache, url, rev) ?? {
         eprintln(f"warning: {name}: cannot fetch {url} {rev[:12]}");
         return "";
     };
+    let at = treeish(db, rev, path) ?? {
+        eprintln(f"warning: {name}: {url} {rev[:12]} has no directory {path}");
+        return "";
+    };
     let text = "";
     for f in ["README.md", "readme.md", "Readme.md", "README"] {
-        if let t: str = git(["-C", db, "show", f"{rev}:{f}"]) {
+        if let t: str = git(["-C", db, "show", f"{at}:{f}"]) {
             text = t;
             break;
         }
@@ -599,14 +623,15 @@ fn readme_text(r: Readmes, name: str, version: str, url: str, rev: str) -> str {
 /// A commit's tree: in the git cache, or a fixture directory (`--demo`).
 struct Tree {
     db: str;
+    /// The commit, or the tree of the package's `path` in it (treeish).
     rev: str;
     /// Fixture directory; `""` for git.
     dir: str;
 }
 
-/// The tree of `url` at `rev`; none offline when the cache lacks it, or
-/// when it cannot be fetched.
-fn tree_of_package(r: Readmes, name: str, url: str, rev: str) -> Tree | none {
+/// The tree of `url` at `rev`, or of its directory `path`; none offline
+/// when the cache lacks it, or when it cannot be fetched.
+fn tree_of_package(r: Readmes, name: str, url: str, rev: str, path: str) -> Tree | none {
     if !r.fixed.is_empty() {
         let d = f"{r.fixed_src}/{name}";
         return if !r.fixed_src.is_empty() && fs::exists(d) { Tree { db: "", rev: rev, dir: d } } else { none };
@@ -614,10 +639,10 @@ fn tree_of_package(r: Readmes, name: str, url: str, rev: str) -> Tree | none {
     let db = source_db(r.cache, url);
     if r.offline || !fetchable(url) {
         if !fs::exists(db) || git(["-C", db, "cat-file", "-e", rev + "^{commit}"]) is none { return none; }
-        return Tree { db: db, rev: rev, dir: "" };
+        return Tree { db: db, rev: treeish(db, rev, path) ?? { return none; }, dir: "" };
     }
     match fetch_commit(r.cache, url, rev) {
-        d: str => Tree { db: d, rev: rev, dir: "" },
+        d: str => Tree { db: d, rev: treeish(d, rev, path) ?? { return none; }, dir: "" },
         none => none,
     }
 }
@@ -677,7 +702,7 @@ fn facts_of(t: Tree, files: List<(str, i64)>) -> Facts {
         }
         return f;
     }
-    // `<rev>:<path>:<count>` per file with a non-blank line.
+    // `<rev>:<file>:<count>` per file with a non-blank line.
     for l in (git(["-C", t.db, "grep", "-I", "-c", "-e", "[^[:space:]]", t.rev, "--", "*.nabi"]) ?? "").split("\n") {
         if let k: usize = l.rfind(":") { f.nabi_lines += try l[k + 1:].parse::<usize>() catch _ { 0usize }; }
     }
@@ -730,8 +755,10 @@ pub fn version_dates(dir: str) -> Dict<str, str> {
 }
 
 /// Where a README's relative link points: the file in the source repo
-/// at the commit (GitHub / GitLab style), else the repo itself.
-pub fn repo_link(url: str, rev: str, h: str) -> str {
+/// at the commit (GitHub / GitLab style), else the repo itself. A link
+/// is relative to the package's directory `dir` (`""`: the root); one
+/// starting with `/` to the repository's root.
+pub fn repo_link(url: str, rev: str, h: str, dir: str = "") -> str {
     if h.starts_with("#") || h.starts_with("https://") || h.starts_with("http://") || h.starts_with("mailto:") { return h; }
     // Any other scheme (`javascript:` ..) is dropped.
     if h.contains(":") { return "#"; }
@@ -739,7 +766,9 @@ pub fn repo_link(url: str, rev: str, h: str) -> str {
     if web.is_empty() { return "#"; }
     let path = h;
     while path.starts_with("./") { path = path[2:]; }
+    let rooted = path.starts_with("/");
     while path.starts_with("/") { path = path[1:]; }
+    if !rooted && !dir.is_empty() { path = dir + "/" + path; }
     let lower = path.to_lowercase();
     let raw = false;
     for ext in [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"] {
@@ -758,12 +787,14 @@ pub fn web_of(url: str) -> str {
     ""
 }
 
-/// Link to the source tree at `rev`.
-pub fn tree_link(url: str, rev: str) -> str {
+/// Link to the source tree at `rev`, in its directory `path` when given
+/// (`/tree/<rev>/<path>`).
+pub fn tree_link(url: str, rev: str, path: str = "") -> str {
     let web = web_of(url);
     if web.is_empty() { return if fetchable(url) && !url.starts_with("/") { url } else { "" }; }
-    if web.starts_with("https://codeberg.org/") { return f"{web}/src/commit/{rev}"; }
-    f"{web}/tree/{rev}"
+    let sub = if path.is_empty() { "" } else { "/" + path };
+    if web.starts_with("https://codeberg.org/") { return f"{web}/src/commit/{rev}{sub}"; }
+    f"{web}/tree/{rev}{sub}"
 }
 
 /// First paragraph of rendered HTML, as text, at most `n` chars.
@@ -788,7 +819,7 @@ fn first_para(html: str, n: usize) -> str {
 /// metadata of its commit.
 fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rdeps: List<RDep>, t: i64, d: str) -> Package {
     let html = "";
-    let text = readme_text(r, k, v.version, v.url, v.rev);
+    let text = readme_text(r, k, v.version, v.url, v.rev, v.path);
     let facts: Facts | none = none;
     let api: List<web::apidoc::Module> = List::new();
     let api_none = "tree";
@@ -801,7 +832,7 @@ fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rde
     // As published, until the tree says otherwise.
     let has_lib = v.meta.has_lib ?? true;
     let bins = v.meta.bin_names;
-    if let tr: Tree = tree_of_package(r, k, v.url, v.rev) {
+    if let tr: Tree = tree_of_package(r, k, v.url, v.rev, v.path) {
         let fl = tree_files(tr);
         facts = facts_of(tr, fl);
         let (lib, main) = targets_of(fl);
@@ -814,7 +845,7 @@ fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rde
             api = apidoc::collect(krate, |p| tree_read(tr, p));
             status = Status { state: if api.is_empty() { "nolib" } else { "ok" } };
         } else if kept is none {
-            status = docs::make(docs_store(r), key_of(k), v.version, tr.db, v.rev, krate);
+            status = docs::make(docs_store(r), key_of(k), v.version, tr.db, tr.rev, krate);
             kept = docs::stored(docs_store(r), key_of(k), v.version);
         }
     }
@@ -829,7 +860,7 @@ fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rde
     let meta = shown_meta(meta::over(v.meta, manifest));
     if meta.links.is_empty() { meta.links = v.links; }
     if !text.is_empty() {
-        let doc = markdown::render_untrusted(text, layout::md(|h| repo_link(v.url, v.rev, h)));
+        let doc = markdown::render_untrusted(text, layout::md(|h| repo_link(v.url, v.rev, h, v.path)));
         html = pkg::server::img::proxied(untrusted_refs(fix_headings(web::chrome::align_classes(doc.html), k)), r.img_key);
     }
     Package {
@@ -1157,6 +1188,11 @@ fn lines() {
     expect(repo_link("https://github.com/o/r.git", "abc", "docs/a.md") == "https://github.com/o/r/blob/abc/docs/a.md", "blob link");
     expect(repo_link("https://github.com/o/r", "abc", "./img/x.PNG") == "https://github.com/o/r/raw/abc/img/x.PNG", "raw link");
     expect(repo_link("https://github.com/o/r", "abc", "javascript:alert(1)") == "#", "scheme dropped");
+    // A package below the root: links from its directory, `/` from the root.
+    expect(repo_link("https://github.com/o/r", "abc", "./docs/a.md", "pkgs/geom") == "https://github.com/o/r/blob/abc/pkgs/geom/docs/a.md", "link in path");
+    expect(repo_link("https://github.com/o/r", "abc", "/LICENSE", "pkgs/geom") == "https://github.com/o/r/blob/abc/LICENSE", "rooted link");
+    expect(tree_link("https://github.com/o/r", "abc") == "https://github.com/o/r/tree/abc" && tree_link("https://github.com/o/r", "abc", "pkgs/geom") == "https://github.com/o/r/tree/abc/pkgs/geom", "tree link");
+    expect(tree_link("https://codeberg.org/o/r", "abc", "pkgs/geom") == "https://codeberg.org/o/r/src/commit/abc/pkgs/geom", "codeberg tree link");
 }
 
 #[test]

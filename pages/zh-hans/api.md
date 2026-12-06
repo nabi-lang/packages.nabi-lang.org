@@ -50,6 +50,32 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/native/<name>` 对原生包（由索引描述的 C 库）返回相同的内容；原生包没有压缩包，下载量为 0。
 
+## 搜索
+
+`GET /api/v1/search?q=<words>`
+
+名称、描述或关键词中包含 `q` 的每个词（以空格分隔）的包，与 `nabi search` 列出的相同：不区分大小写，`-` 与 `_` 视为相同。名称中包含所有词的包排在前面，然后是其余的包，各组按名称排序；最多 100 个。加上 `native=1` 会同时列出原生包（默认的 `native=0` 不列出）。所有版本都已撤回的包不列出。
+
+响应始终是 JSON，为以下对象的列表：
+
+| 字段 | 含义 |
+|------|------|
+| `name` | 包名 |
+| `version` | 最新版本（未撤回的最高版本，正式版优先于预发布版） |
+| `description` | 网站上显示的描述；没有时为 `""` |
+| `keywords` | 发布时的关键词 |
+| `native` | 是否为原生包 |
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
+```
+
+```json
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+```
+
+`q` 缺失或为空、长于 256 字节或多于 16 个词，或 `native` 不是 `0` 或 `1` 时，返回 400 和 `{"message": ".."}`；注册表构建包列表期间返回 503。
+
 ## README
 
 `GET /api/v1/packages/<name>/<version>/readme`
@@ -133,7 +159,7 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 | 状态码 | 何时 |
 |--------|------|
-| 400 | `format` 无效 |
+| 400 | `format` 无效，或搜索无效（见搜索） |
 | 401, 403 | 没有令牌就请求删除，或所用令牌无权删除该包 |
 | 404 | 没有这样的包、版本、README、压缩包、文档或安全公告，或没有这样的路由 |
 | 405 | 使用了 `GET` 或 `HEAD`（对版本还有 `DELETE`）以外的方法 |

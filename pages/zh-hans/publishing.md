@@ -1,6 +1,6 @@
 ## 包注册表
 
-**packages.nabi-lang.org** 是 Nabi 的包注册表。其中的一个包就是一个 git 仓库，根目录下有 `nabi.nabion`，源代码在 `src/` 中。注册表的数据只有一个 git 仓库，即[索引](https://github.com/nabi-lang/packages-index)。每个版本指向包自身仓库中的一个提交，注册表保存该提交的压缩包，`nabi` 下载它并与索引核对。每行的格式见[索引 README](https://github.com/nabi-lang/packages-index#readme)。
+**packages.nabi-lang.org** 是 Nabi 的包注册表。其中的一个包是 git 仓库中的一个目录（根目录或其下的目录），其中有 `nabi.nabion`，源代码在 `src/` 中；在根目录之下的目录中运行 `nabi publish`，索引行会以 `path` 记下该目录。注册表的数据只有一个 git 仓库，即[索引](https://github.com/nabi-lang/packages-index)。每个版本指向包自身仓库中的一个提交，注册表保存该提交的压缩包，`nabi` 下载它并与索引核对。每行的格式见[索引 README](https://github.com/nabi-lang/packages-index#readme)。
 
 使用和发布包的指南在 Nabi 文档中。本页是它的简要版本。
 

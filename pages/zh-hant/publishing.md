@@ -1,6 +1,6 @@
 ## 套件登錄庫
 
-**packages.nabi-lang.org** 是 Nabi 的套件登錄庫。這裡的一個套件就是一個 git 儲存庫，根目錄有 `nabi.nabion`，原始碼放在 `src/`。登錄庫的資料只有一個 git 儲存庫，也就是[索引](https://github.com/nabi-lang/packages-index)。每個版本指向套件自己儲存庫中的一個提交，登錄庫保存該提交的壓縮檔，`nabi` 會下載它並與索引比對。每一行的格式請見[索引 README](https://github.com/nabi-lang/packages-index#readme)。
+**packages.nabi-lang.org** 是 Nabi 的套件登錄庫。這裡的一個套件是 git 儲存庫中的一個目錄（根目錄或其下的目錄），其中有 `nabi.nabion`，原始碼放在 `src/`；在根目錄之下的目錄執行 `nabi publish`，索引行會以 `path` 記下該目錄。登錄庫的資料只有一個 git 儲存庫，也就是[索引](https://github.com/nabi-lang/packages-index)。每個版本指向套件自己儲存庫中的一個提交，登錄庫保存該提交的壓縮檔，`nabi` 會下載它並與索引比對。每一行的格式請見[索引 README](https://github.com/nabi-lang/packages-index#readme)。
 
 使用與發布套件的指南在 Nabi 文件中。本頁是其精簡版。
 

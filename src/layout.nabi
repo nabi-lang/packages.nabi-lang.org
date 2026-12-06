@@ -950,7 +950,7 @@ fn license_short(l: str) -> str {
 }
 
 fn commit_link(v: Version) -> str {
-    let tree = packages::tree_link(v.url, v.rev);
+    let tree = packages::tree_link(v.url, v.rev, v.path);
     if tree.is_empty() { f"<code title=\"{esc(v.rev)}\">{short(v.rev)}</code>" } else { f"<a href=\"{esc(tree)}\" title=\"{esc(v.rev)}\"><code>{short(v.rev)}</code></a>" }
 }
 
@@ -1020,7 +1020,7 @@ fn package_head(site: Site, s: Package, tab: str, lg: Lang) -> str {
         tabs.push_str(t("dependencies", tab_title("dependencies", lg), href(lg, tab_out(s.name, "dependencies")), f"{l.deps.len()}"));
         tabs.push_str(t("dependents", tab_title("dependents", lg), href(lg, tab_out(s.name, "dependents")), f"{s.rdeps.len()}"));
     }
-    let tree = packages::tree_link(l.url, l.rev);
+    let tree = packages::tree_link(l.url, l.rev, l.path);
     if !tree.is_empty() { tabs.push_str(f"<a href=\"{esc(tree)}\">{tr(lg, "Source", "소스", "源代码", "原始碼")} <span aria-hidden=\"true\">↗</span></a>"); }
     f"<div class=\"frame package-head\">
 <nav class=\"crumbs\" aria-label=\"{tr(lg, "Breadcrumb", "이동 경로", "导航路径", "導覽路徑")}\"><a href=\"{lp(lg, "/packages")}\">{tr(lg, "packages", "패키지", "包", "套件")}</a> / {crumbs(s, tab, lg)}</nav>

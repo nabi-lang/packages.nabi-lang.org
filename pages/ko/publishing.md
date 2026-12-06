@@ -1,6 +1,6 @@
 ## 패키지 레지스트리
 
-**packages.nabi-lang.org**는 Nabi 패키지 레지스트리입니다. 여기의 패키지는 루트에 `nabi.nabion`이 있고 `src/`에 소스가 있는 git 저장소 하나입니다. 레지스트리의 데이터는 git 저장소 하나, 곧 [index](https://github.com/nabi-lang/packages-index)가 전부입니다. 각 버전은 패키지 저장소의 커밋 하나를 가리키고, 레지스트리는 그 커밋의 보관본을 둡니다. `nabi`는 그 보관본을 내려받아 index와 맞는지 확인합니다. 줄의 형식은 [index README](https://github.com/nabi-lang/packages-index#readme)에 있습니다.
+**packages.nabi-lang.org**는 Nabi 패키지 레지스트리입니다. 여기의 패키지는 `nabi.nabion`이 있고 `src/`에 소스가 있는, git 저장소의 루트나 그 아래 디렉터리 하나입니다. 루트 아래 디렉터리에서 `nabi publish`를 하면 index 줄에 `path`로 적힙니다. 레지스트리의 데이터는 git 저장소 하나, 곧 [index](https://github.com/nabi-lang/packages-index)가 전부입니다. 각 버전은 패키지 저장소의 커밋 하나를 가리키고, 레지스트리는 그 커밋의 보관본을 둡니다. `nabi`는 그 보관본을 내려받아 index와 맞는지 확인합니다. 줄의 형식은 [index README](https://github.com/nabi-lang/packages-index#readme)에 있습니다.
 
 패키지를 쓰고 공개하는 가이드는 Nabi 문서에 있습니다. 이 페이지는 그 요약입니다.
 

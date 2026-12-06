@@ -10,6 +10,7 @@ use pkg::server::account::account_route;
 use pkg::server::api::{api_route, open_to_all, wants_json};
 use pkg::server::auth::{callback, login};
 use pkg::server::limit;
+use pkg::server::search;
 use pkg::server::{Cfg, Resp, html, HTML_CACHE, IMMUTABLE, lang_path, message, shared_html};
 use std::fs;
 use std::nabion;
@@ -37,7 +38,7 @@ pub fn cache_for(site: Site, path: str, f: str, query: str) -> str {
 }
 
 /// `public/.packages.nabion` (main.nabi); empty when it cannot be read.
-fn rows(site: Site) -> List<layout::Row> {
+pub fn rows(site: Site) -> List<layout::Row> {
     // A rebuild swaps `public/` (see route): look again a few times.
     for k in 0..4 {
         if k > 0 { thread::sleep(Duration::ms(50)); }
@@ -119,6 +120,7 @@ pub fn route(cfg: Cfg, site: Site, r: Request, client: str) throws -> Resp {
             if p == from { return Resp { status: 301, headers: ["Location: https://nabi-lang.org" + from, "Cache-Control: public, max-age=86400"], body: "", file: "" }; }
         }
     }
+    if p == "/api/v1/search" { return search::route(cfg, site, r, client); }
     if p.starts_with("/api/") { return api_route(cfg, r, client); }
     if p.starts_with("/img/") {
         if !limit::allow("img:" + client, limit::READS) {
