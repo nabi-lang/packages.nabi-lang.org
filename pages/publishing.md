@@ -1,6 +1,6 @@
 ## The package registry
 
-**packages.nabi-lang.org** is the Nabi package registry. A package on it is one git repository with `nabi.nabion` at its root and its sources in `src/`. The registry's data is nothing more than a single git repository, the [index](https://github.com/nabi-lang/packages-index). Each version points to a commit in the package's own repository, and the registry keeps an archive of that commit, which `nabi` downloads and checks against the index. The line format is described in the [index README](https://github.com/nabi-lang/packages-index#readme).
+**packages.nabi-lang.org** is the Nabi package registry. A package on it is a directory of a git repository, its root or one below it, with `nabi.nabion` and its sources in `src/`; `nabi publish` from a directory below the root writes it as `path` in the index line. The registry's data is nothing more than a single git repository, the [index](https://github.com/nabi-lang/packages-index). Each version points to a commit in the package's own repository, and the registry keeps an archive of that commit, which `nabi` downloads and checks against the index. The line format is described in the [index README](https://github.com/nabi-lang/packages-index#readme).
 
 The guide to using and publishing packages is in the Nabi docs. This page is the short version.
 

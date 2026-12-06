@@ -1,6 +1,6 @@
 ## Overview
 
-The registry answers a few public reads at `https://packages.nabi-lang.org/api/v1/`: a package's versions and who published them, a version's README, source archive and docs, every package's docs state, and the security advisories. They need no token. Writes (`nabi publish`, `nabi yank`, owners, trusted publishers) take a token and are made with `nabi`; they are not described here.
+The registry answers a few public reads at `https://packages.nabi-lang.org/api/v1/`: a package's versions and who published them, a search of the packages, a version's README, source archive and docs, every package's docs state, and the security advisories. They need no token. Writes (`nabi publish`, `nabi yank`, owners, trusted publishers) take a token and are made with `nabi`; they are not described here.
 
 ```sh
 curl https://packages.nabi-lang.org/api/v1/packages/json
@@ -49,6 +49,32 @@ Each `Version`:
 | `official` | Published from the nabi-lang organization |
 
 `GET /api/v1/native/<name>` is the same for a native package (a C library the index describes); it has no archives, and its downloads are 0.
+
+## Search
+
+`GET /api/v1/search?q=<words>`
+
+The packages whose name, description or keywords hold every word of `q` (separated by spaces), as `nabi search` lists them: any case, `-` and `_` the same. Packages with every word in the name come first, then the rest, each group by name; at most 100. Add `native=1` for native packages too (`native=0`, the default, leaves them out). Packages whose every version is yanked are left out.
+
+The answer is always JSON, a list of:
+
+| Field | Meaning |
+|-------|---------|
+| `name` | The package's name |
+| `version` | Its latest version (the highest not yanked, a release over a pre-release) |
+| `description` | Its description as the site shows it; `""` when it has none |
+| `keywords` | Its keywords, as published |
+| `native` | A native package |
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
+```
+
+```json
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+```
+
+A `q` that is missing or blank, longer than 256 bytes or of more than 16 words, or a `native` other than `0` or `1`, is a 400 with `{"message": ".."}`; a 503 while the registry builds its package list.
 
 ## README
 
@@ -133,7 +159,7 @@ An error is a status and `Error { message: ".." }` (`{"message": ".."}` in JSON)
 
 | Status | When |
 |--------|------|
-| 400 | A bad `format` |
+| 400 | A bad `format`, or a bad search (see Search) |
 | 401, 403 | A delete without a token, or with one that may not delete this package |
 | 404 | No such package, version, README, archive, docs or advisory, or no such route |
 | 405 | A method other than `GET` or `HEAD` (or `DELETE` of a version) |

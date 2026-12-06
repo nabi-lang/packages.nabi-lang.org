@@ -1,0 +1,213 @@
+// `GET /api/v1/search?q=<words>[&native=1]`: the packages whose name,
+// description or keywords hold every word of the query, as JSON, for
+// `nabi search`. The site's package list (`public/.packages.nabion`)
+// holds what `/packages?q=` searches; native packages come from the index
+// and the data.
+
+use pkg::Site;
+use pkg::index;
+use pkg::index::ApiError;
+use pkg::json;
+use pkg::layout::Row;
+use pkg::meta;
+use pkg::packages;
+use pkg::server::api::{as_json, open_to_all};
+use pkg::server::limit;
+use pkg::server::routes::rows;
+use pkg::server::store::{Db, Removal, load_db, removal_of};
+use pkg::server::{Cfg, Resp, api_error};
+use std::fs;
+use std::nabion::Value;
+use web::http;
+use web::http::Request;
+
+/// The most results an answer lists.
+pub const MAX_RESULTS: usize = 100;
+/// The longest query, in bytes, and the most words in it.
+pub const MAX_QUERY: usize = 256;
+pub const MAX_WORDS: usize = 16;
+
+/// A package as search lists it: its latest version, as the site shows it.
+pub struct Found {
+    pub name: str;
+    pub version: str;
+    pub description: str;
+    pub keywords: List<str>;
+    pub native: bool = false;
+}
+
+/// `s` as search compares it: lowercase, `_` as `-`.
+fn fold(s: str) -> str { s.to_lowercase().replace("_", "-") }
+
+/// The words of a query, folded.
+pub fn words(q: str) -> List<str> {
+    let out: List<str> = List::new();
+    for w in q.replace("\t", " ").replace("\n", " ").split(" ") {
+        if !w.is_empty() { out.push(fold(w)); }
+    }
+    out
+}
+
+/// The packages of `all` with every word in the name, the description or
+/// a keyword: those with every word in the name first, then the rest,
+/// each by name; at most MAX_RESULTS.
+pub fn find(all: List<Found>, ws: List<str>) -> List<Found> {
+    let by_name: List<Found> = List::new();
+    let rest: List<Found> = List::new();
+    for f in all {
+        let n = fold(f.name);
+        let d = fold(f.description);
+        let ks: List<str> = List::new();
+        for k in f.keywords { ks.push(fold(k)); }
+        let named = true;
+        let found = true;
+        for w in ws {
+            if n.contains(w) { continue; }
+            named = false;
+            let elsewhere = d.contains(w);
+            for k in ks {
+                if k.contains(w) { elsewhere = true; }
+            }
+            if !elsewhere { found = false; }
+        }
+        if named {
+            by_name.push(f);
+        } else if found {
+            rest.push(f);
+        }
+    }
+    let order = |a: Found, b: Found| if a.name != b.name { a.name.cmp(b.name) } else { a.native.cmp(b.native) };
+    by_name.sort_by(order);
+    rest.sort_by(order);
+    by_name.extend(rest);
+    let out: List<Found> = List::new();
+    for f in by_name {
+        if out.len() == MAX_RESULTS { break; }
+        out.push(f);
+    }
+    out
+}
+
+/// The site's rows that search lists: not a standard library tier, and
+/// not every version yanked.
+pub fn of_rows(rs: List<Row>) -> List<Found> {
+    let out: List<Found> = List::new();
+    for r in rs {
+        if r.library || r.yanked { continue; }
+        out.push(Found { name: r.name, version: r.version, description: r.desc, keywords: r.keywords });
+    }
+    out
+}
+
+/// Every native package in the index, its latest version and that
+/// version's metadata as published; taken-down and fully yanked ones
+/// left out.
+fn natives(cfg: Cfg, db: Db) throws (ApiError) -> List<Found> {
+    let out: List<Found> = List::new();
+    for n in try index::names(cfg.index, true) {
+        let k = "native/" + index::key(n);
+        if removal_of(db, k, "") is Removal { continue; }
+        let name = n;
+        let vs: List<packages::Version> = List::new();
+        for line in try index::lines_for(cfg.index, true, n) {
+            if let Value::Str(x) = line.get("name") ?? Value::None { name = x; }
+            let Value::Str(v) = line.get("version") ?? Value::None else { continue; };
+            vs.push(packages::Version { version: v, deps: List::new(), url: "", rev: "", tree: "", yanked: line.get("yanked") == Value::Bool(true), features: List::new() });
+        }
+        if vs.is_empty() { continue; }
+        let l = packages::pick_latest(vs);
+        if l.yanked { continue; }
+        let m = meta::empty();
+        for r in db.releases {
+            if r.name == k && r.version == l.version { m = r.meta; }
+        }
+        out.push(Found { name: name, version: l.version, description: m.description, keywords: m.keywords, native: true });
+    }
+    out
+}
+
+/// `found` as the answer's JSON: `[{"name", "version", "description",
+/// "keywords", "native"}, ..]`.
+pub fn to_json(found: List<Found>) -> str {
+    let items: List<str> = List::new();
+    for f in found {
+        let ks: List<str> = List::new();
+        for k in f.keywords { ks.push(json::quote(k)); }
+        items.push(f"{{\"name\":{json::quote(f.name)},\"version\":{json::quote(f.version)},\"description\":{json::quote(f.description)},\"keywords\":[{ks.join(",")}],\"native\":{f.native}}}");
+    }
+    f"[{items.join(",\n")}]\n"
+}
+
+/// `GET /api/v1/search`, readable from any origin; an error is
+/// `{"message": ".."}`.
+pub fn route(cfg: Cfg, site: Site, r: Request, client: str) -> Resp {
+    let resp = try answer(cfg, site, r, client) catch e { as_json(api_error(e.status, e.msg)) };
+    open_to_all(resp)
+}
+
+fn answer(cfg: Cfg, site: Site, r: Request, client: str) throws (ApiError) -> Resp {
+    if r.method != "GET" && r.method != "HEAD" { throw index::err(405, "use GET /api/v1/search?q=<words>"); }
+    let f = http::form(r.query);
+    let q = f.get("q") ?? "";
+    if q.len() > MAX_QUERY { throw index::err(400, f"`q` is at most {MAX_QUERY} bytes"); }
+    let ws = words(q);
+    if ws.is_empty() { throw index::err(400, "`q` names the words to search for: /api/v1/search?q=json"); }
+    if ws.len() > MAX_WORDS { throw index::err(400, f"`q` has at most {MAX_WORDS} words"); }
+    let nv = f.get("native") ?? "";
+    if nv != "" && nv != "0" && nv != "1" { throw index::err(400, "`native` is 1 (native packages too) or 0"); }
+    try limit::check("read:" + client, limit::READS);
+    if !fs::exists(site.out + "/.packages.nabion") { throw index::err(503, "the package list is being built; try again in a moment"); }
+    let all = of_rows(rows(site));
+    if nv == "1" {
+        let db = try load_db(cfg) catch e { throw index::err(500, f"data: {e}"); };
+        all.extend(try natives(cfg, db));
+    }
+    Resp { status: 200, headers: ["Content-Type: application/json", "Cache-Control: no-store"], body: to_json(find(all, ws)), file: "" }
+}
+
+#[test]
+fn matching() {
+    let p = |n: str, d: str, ks: List<str>| Found { name: n, version: "1.0.0", description: d, keywords: ks };
+    let all = [
+        p("num", "Numbers and Arithmetic", ["math", "big_int"]),
+        p("geom", "Shapes", ["geometry", "math"]),
+        p("num-traits", "Traits", List::new()),
+        p("big_num", "Big numbers", List::new()),
+        p("calc", "A calculator for NUM-style input", List::new()),
+        Found { name: "zlib", version: "1.3.1", description: "Compression", keywords: ["deflate"], native: true },
+    ];
+    let names = |q: str| {
+        let out: List<str> = List::new();
+        for f in find(all, words(q)) { out.push(f.name); }
+        out.join(" ")
+    };
+    // Name matches first, then the rest, each by name.
+    assert(names("num") == "big_num num num-traits calc", names("num"));
+    // Any case; `-` and `_` are one, in names, descriptions and keywords.
+    assert(names("ARITH") == "num", names("ARITH"));
+    assert(names("big-int") == "num" && names("big_INT") == "num", "keyword - _");
+    assert(names("num_traits") == "num-traits" && names("big-num") == "big_num", "name - _");
+    assert(names("num_style") == "calc", "description - _");
+    // Every word, each anywhere.
+    assert(names("numbers math") == "num", names("numbers math"));
+    assert(names("num math") == "num", names("num math"));
+    assert(names("numbers geometry") == "", "every word");
+    assert(names("math") == "geom num", names("math"));
+    // Native packages are listed when they are given.
+    assert(names("deflate") == "zlib", "native");
+    let j = to_json(find(all, words("zlib")));
+    assert(j == "[{\"name\":\"zlib\",\"version\":\"1.3.1\",\"description\":\"Compression\",\"keywords\":[\"deflate\"],\"native\":true}]\n", j);
+    assert(to_json(List::new()) == "[]\n", "empty");
+    assert(words(" a\tB_c  ").join(" ") == "a b-c" && words("  ").is_empty(), "words");
+    // At most MAX_RESULTS.
+    let many: List<Found> = List::new();
+    for i in 0..(MAX_RESULTS + 5) { many.push(p(f"pkg{i}", "", List::new())); }
+    assert(find(many, ["pkg"]).len() == MAX_RESULTS, "cap");
+}
+
+#[test]
+fn rows_listed() {
+    let row = |n: str, yanked: bool, library: bool| Row { name: n, version: "1.0.0", desc: "d", keywords: ["k"], yanked: yanked, time: 0i64, date: "", library: library };
+    let fs = of_rows([row("a", false, false), row("b", true, false), row("core", false, true)]);
+    assert(fs.len() == 1 && fs[0].name == "a" && fs[0].description == "d" && fs[0].keywords[0] == "k" && !fs[0].native, "rows");
+}

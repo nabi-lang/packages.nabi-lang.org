@@ -519,6 +519,74 @@ native="Native { name: \"zlib\", version: \"1.3.1\", deps: {}, targets: { \"x86_
 publish "$native" '{ license: "Zlib" }'
 expect_code 200 "publish native"
 [ "$(git -C "$T/remote.git" show HEAD:native/zl/ib/zlib)" = "$native" ] || fail "native line"
+# A package below its repository's root: `path` after `source`; the
+# files, `tree` and archive are those of that directory.
+mkdir -p "$T/src/mono/pkgs/sub/src" "$T/src/mono/pkgs/notes"
+echo 'the repository' > "$T/src/mono/README.md"
+echo 'x' > "$T/src/mono/pkgs/notes/todo.txt"
+echo 'pub fn f() -> i32 { 1 }' > "$T/src/mono/pkgs/sub/src/lib.nabi"
+printf 'Helpers of mono, from [its guide](docs/guide.md).\n' > "$T/src/mono/pkgs/sub/README.md"
+git -C "$T/src/mono" init -q
+git -C "$T/src/mono" add -A
+git -C "$T/src/mono" -c user.name=t -c user.email=t@t commit -q -m init
+mono_rev=$(git -C "$T/src/mono" rev-parse HEAD)
+sub_tree=$(git -C "$T/src/mono" rev-parse HEAD:pkgs/sub)
+sub_line="Package { name: \"sub\", version: \"0.1.0\", deps: [], source: Dep::git(\"https://example.invalid/mono\", rev: \"$mono_rev\"), path: \"pkgs/sub\", tree: \"$sub_tree\", yanked: false, nabi_version: \"0.2.0\" }"
+for bad in '' '.' '../sub' 'pkgs/./sub' 'pkgs//sub' 'pkgs/sub/' '/pkgs/sub' 'c:/sub' 'pkgs\\sub'; do
+    publish "${sub_line//\"pkgs\/sub\"/\"$bad\"}"
+    expect_code 400 "path '$bad'"
+    expect_body 'is not a directory in the repository' "path '$bad' body"
+done
+publish "${sub_line//tree: \"$sub_tree\"/tree: \"$(git -C "$T/src/mono" rev-parse 'HEAD^{tree}')\"}"
+expect_code 400 "the commit's tree for a path"
+expect_body "is not the tree hash of $mono_rev:pkgs/sub ($sub_tree)" "path tree body"
+publish "${sub_line//pkgs\/sub/pkgs/nope}"
+expect_code 400 "no such directory"
+expect_body 'pkgs/nope\\" is not a directory in commit '"$mono_rev" "no such directory body"
+publish "${sub_line//pkgs\/sub/pkgs/notes}"
+expect_code 400 "no package in the directory"
+expect_body 'not a package: no src/lib.nabi (a library) or src/main.nabi (an executable) under `path` pkgs/notes' "no package body"
+publish "$sub_line" '{ description: "Geometry helpers, a part of mono", keywords: ["mono_repo"] }'
+expect_code 200 "publish from a subdirectory"
+[ "$(git -C "$T/remote.git" show HEAD:3/s/sub | sent)" = "$sub_line" ] || fail "path line: $(git -C "$T/remote.git" show HEAD:3/s/sub)"
+req GET /api/v1/packages/sub/0.1.0/download
+expect_code 200 "path archive"
+tar -tzf "$T/b" > "$T/sub.list"
+has -Fx 'sub-0.1.0/src/lib.nabi' "$T/sub.list" || fail "path archive files: $(cat "$T/sub.list")"
+has -Fx 'sub-0.1.0/README.md' "$T/sub.list" || fail "path archive readme"
+has -e 'pkgs/' -e 'todo.txt' "$T/sub.list" && fail "path archive holds the repository: $(cat "$T/sub.list")"
+# Its page reads the README of its directory.
+await_page /packages/sub 'Helpers of mono'
+ok "publish from a subdirectory"
+
+# Search: every word in the name, description or keywords (any case, `-`
+# as `_`); name matches first, then the rest, each by name.
+names_of() { grep -o '"name":"[^"]*"' "$T/b" | sed -e 's/"name":"//' -e 's/"$//' | tr '\n' ' '; }
+req GET '/api/v1/search?q=Mono-Repo+helpers'
+expect_code 200 "search"
+[ "$(header content-type)" = "application/json" ] || fail "search type: $(header content-type)"
+[ "$(header access-control-allow-origin)" = "*" ] || fail "search cors"
+[ "$(cat "$T/b")" = '[{"name":"sub","version":"0.1.0","description":"Geometry helpers, a part of mono","keywords":["mono_repo"],"native":false}]' ] || fail "search body: $(cat "$T/b")"
+req GET '/api/v1/search?q=geom'
+[ "$(names_of)" = "geom sub " ] || fail "search order: $(cat "$T/b")"
+req GET '/api/v1/search?q=ge_om'
+[ "$(names_of)" = "ge-om " ] || fail "search - and _: $(cat "$T/b")"
+req GET '/api/v1/search?q=geom+nothing'
+[ "$(cat "$T/b")" = '[]' ] || fail "every word: $(cat "$T/b")"
+req GET '/api/v1/search?q=zlib'
+[ "$(cat "$T/b")" = '[]' ] || fail "native left out: $(cat "$T/b")"
+req GET '/api/v1/search?q=ZLIB&native=1'
+[ "$(cat "$T/b")" = '[{"name":"zlib","version":"1.3.1","description":"","keywords":[],"native":true}]' ] || fail "native search: $(cat "$T/b")"
+req GET '/api/v1/search'
+expect_code 400 "search without q"
+expect_body '^{"message":"`q` names the words to search for' "search error json"
+req GET '/api/v1/search?q=x&native=yes'
+expect_code 400 "native flag"
+req GET "/api/v1/search?q=$(printf 'a%.0s' $(seq 300))"
+expect_code 400 "long query"
+req POST '/api/v1/search?q=x'
+expect_code 405 "search method"
+ok "search"
 ok "publish"
 
 # Docs: `nabi publish` against this server makes the version's docs from

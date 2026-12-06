@@ -50,6 +50,32 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/native/<name>` 對原生套件（由索引描述的 C 函式庫）回應相同的內容；原生套件沒有壓縮檔，下載次數為 0。
 
+## 搜尋
+
+`GET /api/v1/search?q=<words>`
+
+名稱、描述或關鍵字中包含 `q` 的每個詞（以空格分隔）的套件，與 `nabi search` 列出的相同：不區分大小寫，`-` 與 `_` 視為相同。名稱中包含所有詞的套件排在前面，接著是其餘的套件，各組依名稱排序；最多 100 個。加上 `native=1` 會一併列出原生套件（預設的 `native=0` 不列出）。所有版本都已撤回的套件不列出。
+
+回應一律是 JSON，為以下物件的清單：
+
+| 欄位 | 意義 |
+|------|------|
+| `name` | 套件名稱 |
+| `version` | 最新版本（未撤回的最高版本，正式版優先於預發布版） |
+| `description` | 網站上顯示的描述；沒有時為 `""` |
+| `keywords` | 發布時的關鍵字 |
+| `native` | 是否為原生套件 |
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
+```
+
+```json
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+```
+
+`q` 缺少或為空、長於 256 位元組或多於 16 個詞，或 `native` 不是 `0` 或 `1` 時，回應 400 與 `{"message": ".."}`；登錄庫建立套件清單期間回應 503。
+
 ## README
 
 `GET /api/v1/packages/<name>/<version>/readme`
@@ -133,7 +159,7 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 | 狀態碼 | 時機 |
 |--------|------|
-| 400 | `format` 無效 |
+| 400 | `format` 無效，或搜尋無效（見搜尋） |
 | 401, 403 | 沒有權杖就要求刪除，或所用權杖無權刪除該套件 |
 | 404 | 沒有這樣的套件、版本、README、壓縮檔、文件或安全性公告，或沒有這樣的路由 |
 | 405 | 使用了 `GET` 或 `HEAD`（對版本還有 `DELETE`）以外的方法 |

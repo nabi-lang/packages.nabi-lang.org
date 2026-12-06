@@ -564,15 +564,16 @@ fn publish(cfg: Cfg, db: Db, auth: Auth, body: str) throws (ApiError) -> Resp {
     for w in p.warnings { warnings.push(Value::Str(w)); }
     // The source: fetched, checked and archived before any lock.
     let src = "";
+    // The commit, or the tree of the package's directory in it.
     let rev = "";
     let staged = "";
     let sum = ("", 0i64);
     if !e.native {
         let (_, v) = try packages::parse_line(e.line) catch x { throw index::err(400, x.msg); };
-        rev = v.rev;
         src = try checked_source(cfg, e, v.url);
+        rev = packages::treeish(src, v.rev, v.path) ?? v.rev;
         staged = cfg.data + f"/archives/.staged-{std::process::id()}-{now_secs()}-{index::key(e.name)}-{e.version}.tar.gz";
-        sum = try index::archive(src, rev, staged, f"{e.name}-{e.version}");
+        sum = try index::archive(src, packages::archive_rev(v.rev, v.path), staged, f"{e.name}-{e.version}");
         // The line names the archive, so `nabi` can fetch it in place of git.
         p.entry.line = index::with_archive(e.line, v.tree, sum.0);
     }
