@@ -135,6 +135,18 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 該版本的那一行會從索引中移除，其壓縮檔、README 與文件會從登錄庫中移除，它的版本號不會再被發布。超過 72 小時，或已有其他套件相依於它時，回應為說明原因的 `409`：此時請改用 `nabi yank <name>@<version>` 將它撤回。該套件的擁有者會收到電子郵件通知。帳戶頁面會列出仍可刪除的版本，並提供一個會再次確認的刪除按鈕。
 
+## 索引
+
+`GET /index/<file>`
+
+透過 HTTP 逐一檔案提供[索引](https://github.com/nabi-lang/packages-index)，供寫成 `sparse+https://packages.nabi-lang.org/index` 的用戶端（`sources.nabion` 中索引的鏡像）讀取：`config.nabion`、套件的檔案（`1/a`、`2/ab`、`3/n/num`、`ge/om/geom`，每個版本一行），以及 `native/` 下的原生套件檔案（`native/zl/ib/zlib`）。每個檔案都是 `text/plain; charset=utf-8`，與登錄庫最近一次推送的內容相同，因此發布、撤回或刪除會立即可見。
+
+```sh
+curl https://packages.nabi-lang.org/index/ge/om/geom
+```
+
+回應帶有強 `ETag`、`Last-Modified`（讀取所用索引提交的時間）與 `Cache-Control: public, max-age=0, s-maxage=10, must-revalidate`：在 `If-None-Match` 中送回 `ETag`，或在 `If-Modified-Since` 中送回該日期，即可得到沒有內文的 `304`；兩者都送出時以 `If-None-Match` 為準。前端的 CDN 最多保留檔案 10 秒。不是上述檔案的路徑（`.git`、`..`、`README.md`、空段）或索引中沒有的檔案回應 `404`，`GET` 或 `HEAD` 以外的方法回應 `405`；回應為純文字。
+
 ## 徽章
 
 `GET /packages/<name>/badge.svg`
@@ -147,11 +159,11 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 ## 快取
 
-可快取的回應（README 一分鐘、文件一小時、壓縮檔一天）帶有 `ETag`；在 `If-None-Match` 中將它送回，即可得到沒有內文的 `304`。套件資訊、文件串列與安全性公告一律不快取（`no-store`）。
+可快取的回應（README 一分鐘、文件一小時、壓縮檔一天）帶有 `ETag`；在 `If-None-Match` 中將它送回，即可得到沒有內文的 `304`。套件資訊、文件串列與安全性公告一律不快取（`no-store`）。索引檔案每次使用時都會驗證（見索引）。
 
 ## 速率限制
 
-每個位址每分鐘最多可對 `/api/v1/`（以及網站上的搜尋與不存在的套件頁面）進行 300 次讀取。超過後回應為帶有 `Retry-After: 60` 的 `429`：請等待相應的秒數。`GET /api/health` 不受限制。
+每個位址每分鐘最多可對 `/api/v1/`（以及網站上的搜尋與不存在的套件頁面）進行 300 次讀取，對 `/index/` 進行 2000 次讀取。超過後回應為帶有 `Retry-After: 60` 的 `429`：請等待相應的秒數。`GET /api/health` 不受限制。
 
 ## 錯誤
 
@@ -161,7 +173,7 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 |--------|------|
 | 400 | `format` 無效，或搜尋無效（見搜尋） |
 | 401, 403 | 沒有權杖就要求刪除，或所用權杖無權刪除該套件 |
-| 404 | 沒有這樣的套件、版本、README、壓縮檔、文件或安全性公告，或沒有這樣的路由 |
+| 404 | 沒有這樣的套件、版本、README、壓縮檔、文件、安全性公告或索引檔案，或沒有這樣的路由 |
 | 405 | 使用了 `GET` 或 `HEAD`（對版本還有 `DELETE`）以外的方法 |
 | 409 | 超過 72 小時後刪除，或刪除其他套件相依的版本：請改為撤回 |
 | 429 | 超過速率限制；請等待 `Retry-After` 秒 |

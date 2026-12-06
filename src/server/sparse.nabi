@@ -1,0 +1,88 @@
+// The index over HTTP: `GET /index/<file>` answers each file of the
+// index (`config.nabion`, `ge/om/geom`, `native/..`) for clients that
+// name it `sparse+https://packages.nabi-lang.org/index`. A file is read
+// from the commit the checkout last pushed or fetched (its upstream,
+// `@{u}`): never from the work tree a publish is rewriting, nor from a
+// commit whose push may still fail and be reset.
+
+use pkg::packages;
+use pkg::server::limit;
+use pkg::server::{Cfg, Resp, http_date};
+use web::http::Request;
+
+/// A file of the index is checked on every use (a 304 when it has not
+/// changed); a CDN keeps it 10 seconds, so a publish or yank shows
+/// there within that and no purge is needed.
+pub const CACHE: str = "Cache-Control: public, max-age=0, s-maxage=10, must-revalidate";
+
+/// The route's prefix; what follows is the file's path in the index.
+pub const PREFIX: str = "/index/";
+
+/// Whether `rel` is a file the index serves: `config.nabion`, or a
+/// package's file (`1/a`, `2/ab`, `3/n/num`, `ge/om/geom`), also under
+/// `native/`. Nothing else: no `.git`, `..`, README or empty segment.
+pub fn is_file(rel: str) -> bool {
+    if rel == "config.nabion" { return true; }
+    let p = rel.strip_prefix("native/") ?? rel;
+    let name = match p.rfind("/") {
+        at: usize => p[at + 1:],
+        none => "",
+    };
+    packages::is_name(name) && packages::shard(name) == p
+}
+
+/// The commit the index is served from and its commit time (unix
+/// seconds); none when the checkout has no upstream.
+fn upstream(dir: str) -> (str, i64) | none {
+    let out = packages::git(["-C", dir, "log", "-1", "--format=%H %ct", "@{u}"]) ?? { return none; };
+    let (c, t) = out.trim().split_once(" ") ?? { return none; };
+    let secs = try t.parse::<i64>() catch _ { return none; };
+    (c, secs)
+}
+
+/// File `rel` at `commit`: 200 and its text, 404 when the commit has no
+/// such file, 500 when git fails.
+fn file_at(dir: str, commit: str, rel: str) -> (i32, str) {
+    if let t: str = packages::git(["-C", dir, "cat-file", "blob", f"{commit}:{rel}"]) { return (200, t); }
+    let listed = packages::git(["-C", dir, "ls-tree", commit, "--", rel]) ?? { return (500, ""); };
+    if listed.trim().is_empty() { (404, "") } else { (500, "") }
+}
+
+fn text(status: i32, body: str, cache: str) -> Resp {
+    Resp { status: status, headers: ["Content-Type: text/plain; charset=utf-8", cache, "Access-Control-Allow-Origin: *"], body: body, file: "" }
+}
+
+/// `GET` or `HEAD /index/<file>`. A 200 carries `Last-Modified` (the
+/// commit's time) and, from `respond`, a strong `ETag`; either validator
+/// sent back gets a 304.
+pub fn route(cfg: Cfg, r: Request, client: str) -> Resp {
+    if !limit::allow("index:" + client, limit::INDEX_READS) {
+        let m = text(429, "too many index reads; wait a minute\n", "Cache-Control: no-store");
+        m.headers.push("Retry-After: 60");
+        return m;
+    }
+    if r.method != "GET" && r.method != "HEAD" {
+        let m = text(405, "GET or HEAD only\n", "Cache-Control: no-store");
+        m.headers.push("Allow: GET, HEAD");
+        return m;
+    }
+    let rel = r.path[PREFIX.len():];
+    if !is_file(rel) { return text(404, "not a file of the index\n", CACHE); }
+    let (commit, secs) = upstream(cfg.index) ?? { return text(503, "the index is unavailable; try again later\n", "Cache-Control: no-store"); };
+    let (status, body) = file_at(cfg.index, commit, rel);
+    if status == 404 { return text(404, "no such file in the index\n", CACHE); }
+    if status != 200 { return text(503, "the index is unavailable; try again later\n", "Cache-Control: no-store"); }
+    let ok = text(200, body, CACHE);
+    ok.headers.push("Last-Modified: " + http_date(secs));
+    ok
+}
+
+#[test]
+fn files() {
+    for f in ["config.nabion", "1/a", "2/ab", "3/n/num", "ge/om/geom", "ge/-o/ge-om", "native/zl/ib/zlib", "native/3/z/zip"] {
+        assert(is_file(f), f);
+    }
+    for f in ["", "/", "README.md", ".git/config", ".git/HEAD", "ge/om/../om/geom", "../ge/om/geom", "ge//om/geom", "ge/om/geom/", "/ge/om/geom", "ge/om/Geom", "Ge/om/Geom", "ge/om/gem", "3/n/nu", "native/config.nabion", "native/native/zl/ib/zlib", "native", "native/", "x/ge/om/geom", "ge/om/geom.nabion", "ge%2Fom/geom"] {
+        assert(!is_file(f), f);
+    }
+}

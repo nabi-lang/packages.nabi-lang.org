@@ -1,4 +1,4 @@
-// The site's routes: the API, login and the account pages handed on,
+// The site's routes: the API, the index's files, login and the account pages handed on,
 // search and the list, the files in `public/` and their cache rules,
 // and the 404s that name a package.
 
@@ -11,6 +11,7 @@ use pkg::server::api::{api_route, open_to_all, wants_json};
 use pkg::server::auth::{callback, login};
 use pkg::server::limit;
 use pkg::server::search;
+use pkg::server::sparse;
 use pkg::server::{Cfg, Resp, html, HTML_CACHE, IMMUTABLE, lang_path, message, shared_html};
 use std::fs;
 use std::nabion;
@@ -122,6 +123,7 @@ pub fn route(cfg: Cfg, site: Site, r: Request, client: str) throws -> Resp {
     }
     if p == "/api/v1/search" { return search::route(cfg, site, r, client); }
     if p.starts_with("/api/") { return api_route(cfg, r, client); }
+    if p.starts_with(sparse::PREFIX) { return sparse::route(cfg, r, client); }
     if p.starts_with("/img/") {
         if !limit::allow("img:" + client, limit::READS) {
             return Resp { status: 429, headers: ["Content-Type: text/plain; charset=utf-8", "Retry-After: 60", "Cache-Control: no-store"], body: "too many images; wait a minute\n", file: "" };

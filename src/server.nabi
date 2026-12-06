@@ -16,7 +16,8 @@
 // `store` is the data, kept in SQLite by `tables` through `sqlite`;
 // `github` the calls to GitHub, `limit` the rate limits, `names` which
 // new names are taken, and `mail` the notices sent through Amazon SES
-// (`aws`) by a thread of their own.
+// (`aws`) by a thread of their own, and `sparse` the index's files over
+// HTTP.
 
 pub mod account;
 pub mod admin;
@@ -34,6 +35,7 @@ pub mod names;
 pub mod owners;
 pub mod routes;
 pub mod search;
+pub mod sparse;
 pub mod sqlite;
 pub mod store;
 pub mod tables;
@@ -44,6 +46,7 @@ use pkg::index::ApiError;
 use pkg::layout;
 use pkg::layout::{Lang, lp, tr};
 use pkg::secret;
+use pkg::server::account::date;
 use pkg::server::auth::{Viewer, signed_in, viewer};
 use pkg::server::downloads;
 use pkg::server::routes::{read_page, route};
@@ -431,8 +434,63 @@ pub fn etag_matches(header: str, tag: str) -> bool {
     false
 }
 
+const WEEKDAYS: [str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+const MONTHS: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// Unix time `t` as an HTTP date (IMF-fixdate): `Tue, 01 Dec 2026
+/// 00:00:00 GMT`.
+pub fn http_date(t: i64) -> str {
+    let d = date(t);
+    let p2 = |x: i64| if x < 10i64 { f"0{x}" } else { f"{x}" };
+    let s = t % 86400i64;
+    let m = try d[5:7].parse::<i64>() catch _ { 1i64 };
+    f"{WEEKDAYS[((t / 86400i64) % 7i64) as usize]}, {d[8:10]} {MONTHS[(m - 1i64) as usize]} {d[:4]} {p2(s / 3600i64)}:{p2((s / 60i64) % 60i64)}:{p2(s % 60i64)} GMT"
+}
+
+/// The unix time of an IMF-fixdate; none for anything else (the obsolete
+/// forms included, which then validate nothing).
+pub fn parse_http_date(v: str) -> i64 | none {
+    let w: List<str> = List::new();
+    for x in v.split_whitespace() { w.push(x); }
+    if w.len() != 6 || !w[0].ends_with(",") || w[5] != "GMT" || w[1].len() != 2 || w[3].len() != 4 || w[4].len() != 8 { return none; }
+    let m = 0i64;
+    for k in 0usize..12usize {
+        if MONTHS[k] == w[2] { m = (k + 1) as i64; }
+    }
+    let hms: List<i64> = List::new();
+    for x in w[4].split(":") {
+        if x.len() != 2 { return none; }
+        hms.push(try x.parse::<i64>() catch _ { return none; });
+    }
+    let d = try w[1].parse::<i64>() catch _ { return none; };
+    let y = try w[3].parse::<i64>() catch _ { return none; };
+    if m == 0i64 || d < 1i64 || d > 31i64 || y < 1970i64 || hms.len() != 3 || hms[0] > 23i64 || hms[1] > 59i64 || hms[2] > 60i64 { return none; }
+    // Days from the civil date, March first in the year.
+    let yy = if m <= 2i64 { y - 1i64 } else { y };
+    let era = yy / 400i64;
+    let yoe = yy - era * 400i64;
+    let doy = (153i64 * ((m + 9i64) % 12i64) + 2i64) / 5i64 + d - 1i64;
+    let doe = yoe * 365i64 + yoe / 4i64 - yoe / 100i64 + doy;
+    let days = era * 146097i64 + doe - 719468i64;
+    days * 86400i64 + hms[0] * 3600i64 + hms[1] * 60i64 + hms[2]
+}
+
+/// Whether a response with `headers` has not changed since the
+/// If-Modified-Since value `since`: its Last-Modified is no later.
+pub fn unmodified_since(headers: List<str>, since: str) -> bool {
+    let at = parse_http_date(since) ?? { return false; };
+    for x in headers {
+        if let v: str = x.strip_prefix("Last-Modified: ") {
+            if let t: i64 = parse_http_date(v) { return t <= at; }
+        }
+    }
+    false
+}
+
 /// Send a response. A 200 anyone may cache gets an ETag, and a request
-/// that already has it a 304. The status sent.
+/// that already has it a 304; so does one whose If-Modified-Since is no
+/// earlier than its Last-Modified, when it sends no If-None-Match (RFC
+/// 9110 13.2.2). The status sent.
 fn respond(cfg: Cfg, s: TcpStream, r: Request, status: i32, headers: List<str>, body: List<u8>) -> i32 {
     let head = r.method == "HEAD";
     if headers.contains(HTML_TYPE) {
@@ -446,7 +504,8 @@ fn respond(cfg: Cfg, s: TcpStream, r: Request, status: i32, headers: List<str>, 
     if status == 200 && (r.method == "GET" || head) && !headers.contains("Cache-Control: no-store") {
         let tag = http::etag(body);
         headers.push("ETag: " + tag);
-        if etag_matches(r.header("if-none-match"), tag) {
+        let inm = r.header("if-none-match");
+        if etag_matches(inm, tag) || (inm.is_empty() && unmodified_since(headers, r.header("if-modified-since"))) {
             // The validators and Cache-Control, not the type; http::send
             // writes a 304 without a body or Content-Length.
             let kept: List<str> = List::new();
@@ -673,4 +732,21 @@ fn validators() {
     assert(t == "\"ba7816bf8f01cfea\"", t);
     assert(etag_matches(t, t) && etag_matches("W/" + t, t) && etag_matches("\"x\", \"ba7816bf8f01cfea-gzip\"", t) && etag_matches("*", t), "matches");
     assert(!etag_matches("", t) && !etag_matches("\"ba7816bf8f01cfeb\"", t), "misses");
+}
+
+#[test]
+fn http_dates() {
+    assert(http_date(1796083200i64) == "Tue, 01 Dec 2026 00:00:00 GMT", http_date(1796083200i64));
+    assert(http_date(784111777i64) == "Sun, 06 Nov 1994 08:49:37 GMT", http_date(784111777i64));
+    assert(http_date(951782400i64) == "Tue, 29 Feb 2000 00:00:00 GMT", http_date(951782400i64));
+    for t in [784111777i64, 951782400i64, 1796083200i64, 1796169599i64] {
+        assert((parse_http_date(http_date(t)) ?? 0i64) == t, http_date(t));
+    }
+    for bad in ["", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994", "Sun, 06 Nov 1994 08:49:37 UTC", "Sun, 06 Now 1994 08:49:37 GMT", "Sun, 6 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 8:49:37 GMT"] {
+        assert(parse_http_date(bad) is none, bad);
+    }
+    let h: List<str> = ["Content-Type: text/plain; charset=utf-8", "Last-Modified: " + http_date(1796083200i64)];
+    assert(unmodified_since(h, "Tue, 01 Dec 2026 00:00:00 GMT") && unmodified_since(h, "Wed, 02 Dec 2026 00:00:00 GMT"), "not modified");
+    assert(!unmodified_since(h, "Mon, 30 Nov 2026 23:59:59 GMT") && !unmodified_since(h, "") && !unmodified_since(h, "yesterday"), "modified");
+    assert(!unmodified_since(["Content-Type: text/plain"], "Wed, 02 Dec 2026 00:00:00 GMT"), "no Last-Modified");
 }

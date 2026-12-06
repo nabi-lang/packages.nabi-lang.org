@@ -18,6 +18,11 @@ pub const EXCHANGES: i64 = 20i64;
 /// Reads that cost work, a minute per address: searches and package 404
 /// pages (both scan every name), and API reads (the data, archives).
 pub const READS: i64 = 300i64;
+/// Index reads (`/index/<file>`) a minute per address: resolving a graph
+/// of a few hundred packages reads each package's file once, and `nabi
+/// add` reads them again (conditionally) for the lock; this is room for
+/// about a thousand packages.
+pub const INDEX_READS: i64 = 2000i64;
 /// CSP violation reports logged a minute per address; the rest are
 /// dropped.
 pub const REPORTS: i64 = 30i64;

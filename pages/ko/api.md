@@ -110,6 +110,18 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 그 버전의 줄은 index에서 빠지고, 보관본, README, 문서는 레지스트리에서 지워지며, 그 버전 번호는 다시 공개할 수 없습니다. 72시간이 지났거나 다른 패키지가 의존하면 답은 그 이유를 말하는 `409`입니다. 그때는 `nabi yank <name>@<version>`으로 철회하십시오. 패키지 소유자에게는 메일 알림이 갑니다. 계정 페이지에는 아직 삭제할 수 있는 버전이 나오고, 삭제 버튼은 한 번 더 묻습니다.
 
+## index 파일
+
+`GET /index/<file>`
+
+[index](https://github.com/nabi-lang/packages-index)를 HTTP로 파일 하나씩 줍니다. `sparse+https://packages.nabi-lang.org/index`라고 적은 클라이언트(`sources.nabion`의 index 미러)가 읽습니다. `config.nabion`, 패키지 파일(`1/a`, `2/ab`, `3/n/num`, `ge/om/geom`, 한 줄이 한 버전), `native/` 아래의 네이티브 패키지 파일(`native/zl/ib/zlib`)이 있습니다. 모두 `text/plain; charset=utf-8`이고, 레지스트리가 마지막으로 push한 그대로이므로 공개, 철회, 삭제가 바로 보입니다.
+
+```sh
+curl https://packages.nabi-lang.org/index/ge/om/geom
+```
+
+답에는 강한 `ETag`, `Last-Modified`(읽은 index 커밋의 시각), `Cache-Control: public, max-age=0, s-maxage=10, must-revalidate`가 붙습니다. `ETag`를 `If-None-Match`로, 또는 그 날짜를 `If-Modified-Since`로 돌려보내면 본문 없는 `304`를 받습니다. 둘 다 보내면 `If-None-Match`로 정합니다. 앞단의 CDN은 파일을 길어야 10초 보관합니다. 이 파일들이 아닌 경로(`.git`, `..`, `README.md`, 빈 구간)나 index에 없는 파일은 `404`, `GET`, `HEAD` 말고 다른 메서드는 `405`이고, 답은 일반 텍스트입니다.
+
 ## 배지
 
 `GET /packages/<name>/badge.svg`
@@ -122,11 +134,11 @@ README에 넣을 최신 버전의 SVG 배지입니다. 패키지 페이지에 Ma
 
 ## 캐시
 
-캐시해도 되는 답(README 1분, 문서 1시간, 보관본 하루)에는 `ETag`가 붙습니다. `If-None-Match`로 돌려보내면 본문 없는 `304`를 받습니다. 패키지 정보와 문서 목록은 캐시하지 않습니다(`no-store`).
+캐시해도 되는 답(README 1분, 문서 1시간, 보관본 하루)에는 `ETag`가 붙습니다. `If-None-Match`로 돌려보내면 본문 없는 `304`를 받습니다. 패키지 정보와 문서 목록은 캐시하지 않습니다(`no-store`). index 파일은 쓸 때마다 확인합니다(index 파일 참고).
 
 ## 요청 제한
 
-주소마다 1분에 `/api/v1/` 읽기(사이트의 검색과 없는 패키지 페이지 포함)를 300번까지 할 수 있습니다. 넘으면 답은 `Retry-After: 60`이 붙은 `429`이니, 그 초만큼 기다리십시오. `GET /api/health`는 제한하지 않습니다.
+주소마다 1분에 `/api/v1/` 읽기(사이트의 검색과 없는 패키지 페이지 포함)를 300번, `/index/` 읽기를 2000번까지 할 수 있습니다. 넘으면 답은 `Retry-After: 60`이 붙은 `429`이니, 그 초만큼 기다리십시오. `GET /api/health`는 제한하지 않습니다.
 
 ## 에러
 
@@ -136,7 +148,7 @@ README에 넣을 최신 버전의 SVG 배지입니다. 패키지 페이지에 Ma
 |------|------|
 | 400 | 잘못된 `format`, 또는 잘못된 검색(검색 참고) |
 | 401, 403 | 토큰 없이, 또는 이 패키지를 삭제할 수 없는 토큰으로 삭제를 요청했을 때 |
-| 404 | 그런 패키지, 버전, README, 보관본, 문서, 경로가 없을 때 |
+| 404 | 그런 패키지, 버전, README, 보관본, 문서, index 파일, 경로가 없을 때 |
 | 405 | `GET`, `HEAD`(버전에는 `DELETE`) 말고 다른 메서드 |
 | 409 | 72시간이 지났거나 다른 패키지가 의존하는 버전의 삭제: 대신 철회하십시오 |
 | 429 | 요청 제한을 넘었을 때. `Retry-After`초만큼 기다리십시오 |
