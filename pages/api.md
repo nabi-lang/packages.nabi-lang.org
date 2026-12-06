@@ -135,6 +135,18 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 The version's line leaves the index, its archive, README and docs leave the registry, and its number is never published again. Past 72 hours, or once another package depends on it, the answer is a `409` saying so: yank it with `nabi yank <name>@<version>` instead. The package's owners get a notice by mail. The account page lists the versions that may still be deleted, with a Delete button that asks once more.
 
+## Index
+
+`GET /index/<file>`
+
+The [index](https://github.com/nabi-lang/packages-index) over HTTP, one file at a time, for a client that names it `sparse+https://packages.nabi-lang.org/index` (a mirror of the index in `sources.nabion`): `config.nabion`, a package's file (`1/a`, `2/ab`, `3/n/num`, `ge/om/geom`, one line a version) and a native package's under `native/` (`native/zl/ib/zlib`). Each is `text/plain; charset=utf-8`, as the registry last pushed it, so a publish, yank or delete shows at once.
+
+```sh
+curl https://packages.nabi-lang.org/index/ge/om/geom
+```
+
+An answer carries a strong `ETag`, `Last-Modified` (the time of the index commit it was read from) and `Cache-Control: public, max-age=0, s-maxage=10, must-revalidate`: send the `ETag` back in `If-None-Match`, or the date in `If-Modified-Since`, for a `304` with no body; with both, `If-None-Match` decides. The CDN in front keeps a file 10 seconds at most. A path that is not one of those files (`.git`, `..`, `README.md`, an empty segment) or a file the index does not have is a `404`, a method other than `GET` or `HEAD` a `405`; the answers are plain text.
+
 ## Badges
 
 `GET /packages/<name>/badge.svg`
@@ -147,11 +159,11 @@ An SVG badge of the latest version for a README, with its Markdown on the packag
 
 ## Caching
 
-An answer that may be cached (READMEs a minute, docs an hour, archives a day) carries an `ETag`; send it back in `If-None-Match` for a `304` with no body. Package info, the docs list and advisories are never cached (`no-store`).
+An answer that may be cached (READMEs a minute, docs an hour, archives a day) carries an `ETag`; send it back in `If-None-Match` for a `304` with no body. Package info, the docs list and advisories are never cached (`no-store`). The index's files are checked on every use (see Index).
 
 ## Rate limits
 
-Each address may make 300 reads a minute of `/api/v1/` (and of searches and missing package pages on the site). Past that the answer is a `429` with `Retry-After: 60`: wait that many seconds. `GET /api/health` is not limited.
+Each address may make 300 reads a minute of `/api/v1/` (and of searches and missing package pages on the site), and 2000 of `/index/`. Past that the answer is a `429` with `Retry-After: 60`: wait that many seconds. `GET /api/health` is not limited.
 
 ## Errors
 
@@ -161,7 +173,7 @@ An error is a status and `Error { message: ".." }` (`{"message": ".."}` in JSON)
 |--------|------|
 | 400 | A bad `format`, or a bad search (see Search) |
 | 401, 403 | A delete without a token, or with one that may not delete this package |
-| 404 | No such package, version, README, archive, docs or advisory, or no such route |
+| 404 | No such package, version, README, archive, docs, advisory or index file, or no such route |
 | 405 | A method other than `GET` or `HEAD` (or `DELETE` of a version) |
 | 409 | A delete past 72 hours, or of a version another package depends on: yank it instead |
 | 429 | Over the rate limit; wait `Retry-After` seconds |

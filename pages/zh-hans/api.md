@@ -135,6 +135,18 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 该版本的那一行会从索引中移除，其压缩包、README 和文档会从注册表中移除，它的版本号不会再次发布。超过 72 小时，或已有其他包依赖它时，响应为说明原因的 `409`：此时请改用 `nabi yank <name>@<version>` 撤回它。该包的所有者会收到邮件通知。账户页面列出仍可删除的版本，并提供一个会再次确认的删除按钮。
 
+## 索引
+
+`GET /index/<file>`
+
+通过 HTTP 逐个文件提供[索引](https://github.com/nabi-lang/packages-index)，供写成 `sparse+https://packages.nabi-lang.org/index` 的客户端（`sources.nabion` 中索引的镜像）读取：`config.nabion`、包的文件（`1/a`、`2/ab`、`3/n/num`、`ge/om/geom`，每个版本一行），以及 `native/` 下的原生包文件（`native/zl/ib/zlib`）。每个文件都是 `text/plain; charset=utf-8`，与注册表最近一次推送的内容相同，因此发布、撤回或删除会立即可见。
+
+```sh
+curl https://packages.nabi-lang.org/index/ge/om/geom
+```
+
+响应带有强 `ETag`、`Last-Modified`（读取所用索引提交的时间）和 `Cache-Control: public, max-age=0, s-maxage=10, must-revalidate`：在 `If-None-Match` 中发回 `ETag`，或在 `If-Modified-Since` 中发回该日期，即可得到没有响应体的 `304`；两者都发送时以 `If-None-Match` 为准。前端的 CDN 最多保留文件 10 秒。不是上述文件的路径（`.git`、`..`、`README.md`、空段）或索引中没有的文件返回 `404`，`GET` 或 `HEAD` 以外的方法返回 `405`；响应为纯文本。
+
 ## 徽章
 
 `GET /packages/<name>/badge.svg`
@@ -147,11 +159,11 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 
 ## 缓存
 
-可缓存的响应（README 一分钟，文档一小时，压缩包一天）带有 `ETag`；在 `If-None-Match` 中把它发回，即可得到没有响应体的 `304`。包信息、文档列表和安全公告从不缓存（`no-store`）。
+可缓存的响应（README 一分钟，文档一小时，压缩包一天）带有 `ETag`；在 `If-None-Match` 中把它发回，即可得到没有响应体的 `304`。包信息、文档列表和安全公告从不缓存（`no-store`）。索引文件每次使用时都会验证（见索引）。
 
 ## 速率限制
 
-每个地址每分钟最多可对 `/api/v1/`（以及网站上的搜索和不存在的包页面）进行 300 次读取。超过后响应为带有 `Retry-After: 60` 的 `429`：请等待相应的秒数。`GET /api/health` 不受限制。
+每个地址每分钟最多可对 `/api/v1/`（以及网站上的搜索和不存在的包页面）进行 300 次读取，对 `/index/` 进行 2000 次读取。超过后响应为带有 `Retry-After: 60` 的 `429`：请等待相应的秒数。`GET /api/health` 不受限制。
 
 ## 错误
 
@@ -161,7 +173,7 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://packages.nabi-lang.org/
 |--------|------|
 | 400 | `format` 无效，或搜索无效（见搜索） |
 | 401, 403 | 没有令牌就请求删除，或所用令牌无权删除该包 |
-| 404 | 没有这样的包、版本、README、压缩包、文档或安全公告，或没有这样的路由 |
+| 404 | 没有这样的包、版本、README、压缩包、文档、安全公告或索引文件，或没有这样的路由 |
 | 405 | 使用了 `GET` 或 `HEAD`（对版本还有 `DELETE`）以外的方法 |
 | 409 | 超过 72 小时后删除，或删除其他包依赖的版本：请改为撤回 |
 | 429 | 超过速率限制；请等待 `Retry-After` 秒 |

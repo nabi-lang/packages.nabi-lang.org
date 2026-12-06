@@ -434,6 +434,10 @@ grep -q 'notify_off: \["publish"\]' <(db) || fail "publish notices off"
 sent() { sed -E 's/, archive: "[0-9a-f]{64}"//'; }
 git -C "$T/remote.git" show HEAD:ge/om/geom | grep -Eq "tree: \"$tree\", archive: \"[0-9a-f]{64}\", yanked" || fail "index line archive"
 [ "$(git -C "$T/remote.git" show HEAD:ge/om/geom | sent)" = "$line" ] || fail "index line"
+# The sparse index serves the pushed line at once.
+req GET /index/ge/om/geom
+expect_code 200 "sparse index file"
+[ "$(sent <"$T/b")" = "$line" ] || fail "sparse index line: $(cat "$T/b")"
 # The rebuild draws no card (no puppeteer-core): the page gets the site card.
 for _ in $(seq 50); do [ -f "$T/site/public/packages/geom.html" ] && break; sleep 0.1; done
 grep -q 'property="og:image" content="[^"]*/og.png?v=[0-9a-f]\{10\}"' "$T/site/public/packages/geom.html" || fail "undrawn card falls back to og.png"
@@ -697,6 +701,8 @@ expect_body 'Yanked { name: "geom", version: "0.1.0", yanked: true }' "yank body
 mail_to alice@example.com 'alice yanked geom 0.1.0.\nReason: wrong areas'
 [ "$(git -C "$T/remote.git" log -1 --format=%s)" = "Yank geom 0.1.0" ] || fail "yank commit"
 git -C "$T/remote.git" show HEAD:ge/om/geom | has 'yanked: true' || fail "yanked line"
+req GET /index/ge/om/geom
+has 'version: "0.1.0".*yanked: true' "$T/b" || fail "sparse index yanked line: $(cat "$T/b")"
 req GET /api/v1/packages/geom
 expect_body 'version: "0.1.0", yanked: true, yank_message: "wrong areas"' "yank message"
 req POST /api/v1/yank "${auth[@]}" --data-binary 'Yank { name: "geom", version: "0.1.0", undo: true, message: "x" }'
@@ -710,6 +716,64 @@ req POST /api/v1/yank "${auth[@]}" --data-binary 'Yank { name: "zlib", version: 
 req POST /api/v1/yank "${auth[@]}" --data-binary 'Yank { name: "geom", version: "9.9.9" }'
 expect_code 404 "yank unknown"
 ok "yank"
+
+# The sparse index (`sparse+https://<host>/index`): each file of the
+# pushed index commit as text, with validators.
+req GET /index/ge/om/geom
+expect_code 200 "sparse file"
+[ "$(cat "$T/b")" = "$(git -C "$T/remote.git" show HEAD:ge/om/geom)" ] || fail "sparse file body"
+[ "$(header content-type)" = "text/plain; charset=utf-8" ] || fail "sparse type: $(header content-type)"
+[ "$(header cache-control)" = "public, max-age=0, s-maxage=10, must-revalidate" ] || fail "sparse cache: $(header cache-control)"
+[ "$(header access-control-allow-origin)" = "*" ] || fail "sparse cors"
+etag=$(header etag)
+lm=$(header last-modified)
+case "$etag" in \"[0-9a-f]*\") ;; *) fail "sparse etag: $etag" ;; esac
+ct=$(git -C "$T/remote.git" log -1 --format=%ct)
+want=$(LC_ALL=C date -u -d "@$ct" '+%a, %d %b %Y %H:%M:%S GMT' 2>/dev/null || LC_ALL=C date -u -r "$ct" '+%a, %d %b %Y %H:%M:%S GMT')
+[ "$lm" = "$want" ] || fail "sparse last-modified: $lm, want $want"
+rm -f "$T/b"
+req GET /index/ge/om/geom -H "If-None-Match: $etag"
+expect_code 304 "sparse etag 304"
+[ ! -s "$T/b" ] && [ "$(header etag)" = "$etag" ] || fail "sparse 304 body or etag"
+req GET /index/ge/om/geom -H "If-Modified-Since: $lm"
+expect_code 304 "sparse if-modified-since 304"
+[ "$(header last-modified)" = "$lm" ] || fail "sparse 304 last-modified"
+req GET /index/ge/om/geom -H 'If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT'
+expect_code 200 "sparse modified since"
+# If-None-Match wins over If-Modified-Since (as the client sends both).
+req GET /index/ge/om/geom -H 'If-None-Match: "0000000000000000"' -H "If-Modified-Since: $lm"
+expect_code 200 "sparse etag mismatch"
+code=$(curl -s -I -D "$T/h" -o "$T/b" -w '%{http_code}' "$base/index/ge/om/geom")
+[ "$code" = 200 ] && [ "$(header etag)" = "$etag" ] || fail "sparse HEAD: $code $(header etag)"
+[ "$(header content-length)" = "$(git -C "$T/remote.git" show HEAD:ge/om/geom | wc -c | tr -d ' ')" ] || fail "sparse HEAD length: $(header content-length)"
+code=$(curl -s -I -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$base/index/ge/om/geom")
+[ "$code" = 304 ] || fail "sparse HEAD 304: $code"
+req GET /index/config.nabion
+expect_code 200 "sparse config"
+[ "$(cat "$T/b")" = "Config { api: \"$base\" }" ] || fail "sparse config body: $(cat "$T/b")"
+req GET /index/native/zl/ib/zlib
+expect_code 200 "sparse native file"
+has 'name: "zlib"' "$T/b" || fail "sparse native body"
+req GET /index/3/n/nop
+expect_code 404 "sparse missing file"
+[ "$(header cache-control)" = "public, max-age=0, s-maxage=10, must-revalidate" ] || fail "sparse 404 cache"
+for p in /index/ /index/.git/config /index/.git/HEAD /index/README.md /index/ge//om/geom /index/ge/om/geom/ /index/ge/om/Geom /index/x/ge/om/geom /index/native/config.nabion /index/ge/om/%2e%2e/om/geom /index/%2e%2e/index/config.nabion; do
+    req GET "$p" --path-as-is
+    expect_code 404 "sparse refuses $p"
+done
+req GET /index/../index/config.nabion --path-as-is
+expect_code 404 "sparse refuses .."
+req POST /index/ge/om/geom
+expect_code 405 "sparse POST"
+# Past INDEX_READS (2000) a minute an address gets a 429; the reads
+# above count too.
+for i in $(seq 2000); do printf 'url = "%s/index/x?n=%s"\noutput = "/dev/null"\n' "$base" "$i"; done >"$T/reads.curl"
+curl -s -K "$T/reads.curl" -w '%{http_code}\n' >"$T/reads.codes"
+has -x 404 "$T/reads.codes" && has -x 429 "$T/reads.codes" || fail "sparse rate limit: $(sort "$T/reads.codes" | uniq -c)"
+req GET /index/ge/om/geom
+expect_code 429 "sparse rate limit"
+[ "$(header retry-after)" = 60 ] && [ "$(header cache-control)" = no-store ] || fail "sparse 429 headers"
+ok "sparse index"
 
 # Deleting: within 72 hours of its publish, while nothing depends on it;
 # the number is never used again.
