@@ -531,9 +531,14 @@ git -C "$T/src/mono" add -A
 git -C "$T/src/mono" -c user.name=t -c user.email=t@t commit -q -m init
 mono_rev=$(git -C "$T/src/mono" rev-parse HEAD)
 sub_tree=$(git -C "$T/src/mono" rev-parse HEAD:pkgs/sub)
-sub_line="Package { name: \"sub\", version: \"0.1.0\", deps: [], source: Dep::git(\"https://example.invalid/mono\", rev: \"$mono_rev\"), path: \"pkgs/sub\", tree: \"$sub_tree\", yanked: false, nabi_version: \"0.2.0\" }"
+# The line with path $1, built by printf: bash 5.2 rewrites a backslash in
+# a ${var//pat/rep} replacement, which would lose the escaped one.
+sub_line_at() {
+    printf 'Package { name: "sub", version: "0.1.0", deps: [], source: Dep::git("https://example.invalid/mono", rev: "%s"), path: "%s", tree: "%s", yanked: false, nabi_version: "0.2.0" }' "$mono_rev" "$1" "$sub_tree"
+}
+sub_line=$(sub_line_at pkgs/sub)
 for bad in '' '.' '../sub' 'pkgs/./sub' 'pkgs//sub' 'pkgs/sub/' '/pkgs/sub' 'c:/sub' 'pkgs\\sub'; do
-    publish "${sub_line//\"pkgs\/sub\"/\"$bad\"}"
+    publish "$(sub_line_at "$bad")"
     expect_code 400 "path '$bad'"
     expect_body 'is not a directory in the repository' "path '$bad' body"
 done
