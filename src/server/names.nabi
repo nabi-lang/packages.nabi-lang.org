@@ -31,10 +31,10 @@ pub const POPULAR: i64 = 1000i64;
 /// The packages of the nabi-lang organization (release/pipeline.json of
 /// nabi-lang/.github). Their names and look-alikes are protected before
 /// they reach the index.
-pub const FIRST_PARTY: [str; 20] = [
+pub const FIRST_PARTY: [str; 26] = [
     "http", "json", "toml", "markdown", "nabi-syntax", "regex", "linalg", "sparse",
     "autodiff", "signal", "stats", "table", "special", "optimize", "interpolate", "ode",
-    "units", "plot", "spatial", "csv",
+    "units", "plot", "spatial", "csv", "cli", "log", "compress", "uuid", "sqlite", "yaml",
 ];
 
 /// Official names a new name may not take or imitate: FIRST_PARTY and
