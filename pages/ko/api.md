@@ -1,6 +1,6 @@
 ## 개요
 
-레지스트리는 `https://packages.nabi-lang.org/api/v1/`에서 몇 가지 공개 읽기에 답합니다. 패키지의 버전과 각 버전을 공개한 사람, 버전의 README, 소스 보관본, 문서, 그리고 모든 패키지의 문서 상태입니다. 토큰은 필요 없습니다. 쓰기(`nabi publish`, `nabi yank`, 소유자, 신뢰할 수 있는 게시자)는 토큰이 필요하며 `nabi`로 합니다. 여기서는 다루지 않습니다.
+레지스트리는 `https://packages.nabi-lang.org/api/v1/`에서 몇 가지 공개 읽기에 답합니다. 패키지의 버전과 각 버전을 공개한 사람, 패키지 검색, 패키지의 날짜별 내려받기 수, 버전의 README, 소스 보관본, 문서, 그리고 모든 패키지의 문서 상태입니다. 토큰은 필요 없습니다. 쓰기(`nabi publish`, `nabi yank`, 소유자, 신뢰할 수 있는 게시자)는 토큰이 필요하며 `nabi`로 합니다. 여기서는 다루지 않습니다.
 
 ```sh
 curl https://packages.nabi-lang.org/api/v1/packages/json
@@ -54,9 +54,11 @@ JSON을 요청하지 않으면 답은 `nabi.nabion`의 형식인 NABION(`applica
 
 `GET /api/v1/search?q=<words>`
 
-이름, 설명, 키워드에 `q`의 모든 단어(공백으로 나눔)가 들어 있는 패키지를 `nabi search`처럼 나열합니다. 대소문자는 가리지 않고, `-`와 `_`는 같습니다. 이름에 모든 단어가 있는 패키지가 먼저, 그다음 나머지가 오며, 각각 이름순입니다. 최대 100개입니다. `native=1`을 붙이면 네이티브 패키지도 넣습니다(기본값 `native=0`은 넣지 않습니다). 모든 버전이 철회된 패키지는 빠집니다.
+이름, 설명, 키워드에 `q`의 모든 단어(공백으로 나눔)가 들어 있는 패키지를 `nabi search`처럼 나열합니다. 대소문자는 가리지 않고, `-`와 `_`는 같습니다. 순서는 사이트 검색과 같습니다. 이름이 검색어 전체와 같은 패키지, 이름이 검색어로 시작하는 패키지, 이름에 검색어가 들어 있는 패키지, 검색어가 키워드인 패키지, 나머지 순이며, 같은 순위에서는 공식 패키지가 먼저, 그다음 이름순입니다. `q`에 `official:yes`(또는 `official:no`)를 넣으면 사이트에서처럼 공식 패키지만(또는 나머지만) 남깁니다. `native=1`을 붙이면 네이티브 패키지도 넣습니다(기본값 `native=0`은 넣지 않습니다). 모든 버전이 철회된 패키지는 빠집니다.
 
-답은 언제나 JSON이며, 다음 항목의 목록입니다.
+결과는 페이지로 나뉩니다. `per_page`(1부터 100까지, 기본값 100)와 `page`(1부터, 기본값 1)로 고릅니다. 끝을 넘은 페이지는 비어 있습니다.
+
+형식을 요청하지 않으면(`format`이 없고 `Accept`가 JSON도 NABION도 지정하지 않으면) 답은 JSON이며, 그 페이지 패키지의 목록입니다. 전체 결과 수는 `X-Total-Count`에 있습니다.
 
 | 필드 | 뜻 |
 |------|----|
@@ -65,16 +67,27 @@ JSON을 요청하지 않으면 답은 `nabi.nabion`의 형식인 NABION(`applica
 | `description` | 사이트에 보이는 설명. 없으면 `""` |
 | `keywords` | 공개할 때의 키워드 |
 | `native` | 네이티브 패키지인지 |
+| `official` | 공식 패키지인지 |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 ```
 
 ```json
-[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-`q`가 없거나 비었거나, 256바이트보다 길거나, 단어가 16개보다 많거나, `native`가 `0`이나 `1`이 아니면 `{"message": ".."}`와 함께 400입니다. 레지스트리가 패키지 목록을 만드는 동안에는 503입니다.
+`format`을 붙이거나 JSON 또는 NABION을 지정하는 `Accept`를 보내면(형식 참고) 답은 대신 레코드입니다. `Search { query, total, page, per_page, packages }`이며, `total`은 전체 결과 수이고 `packages`의 각 항목은 위의 필드를 가집니다.
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
+```
+
+```json
+{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+```
+
+`q`가 없거나 비었거나, 256바이트보다 길거나, 단어가 16개보다 많거나, `native`가 `0`이나 `1`이 아니거나, `page`나 `per_page`가 범위를 벗어나면 `{"message": ".."}`와 함께 400입니다(NABION을 요청했으면 `Error { message: ".." }`). 레지스트리가 패키지 목록을 만드는 동안에는 503입니다. 검색은 읽기 요청 제한에 포함됩니다.
 
 ## README
 
@@ -87,6 +100,20 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 `GET /api/v1/packages/<name>/<version>/download`
 
 공개할 때 보관한 그 버전의 소스 보관본입니다(`application/gzip`, 모든 경로가 `<name>-<version>/` 아래에 있습니다). index 줄에도 있는 버전의 `archive.sha256`과 맞는지 확인하십시오. 형식은 `Accept`에 따라 바뀌지 않습니다. 보관본 전체로 답한 `GET` 하나가 내려받기 한 번으로 셉니다. `HEAD`, `304`, 에러는 세지 않습니다.
+
+## 내려받기 기록
+
+`GET /api/v1/packages/<name>/downloads`
+
+패키지 소스 보관본(내려받기 참고)을 내려받은 날마다 그 수를 오래된 날부터 답합니다. `Downloads { name, days }`이고, 각 날은 `Day { date, downloads, versions }`입니다. `date`는 날짜(UTC, `2026-12-01`), `downloads`는 모든 버전의 합, `versions`는 버전마다의 `{ version, downloads }`입니다. 목록에 없는 날은 내려받기가 없었던 날입니다. 레지스트리가 기록을 남기기 시작한 날부터 있으며, 오늘의 수는 하루 동안 늘어납니다. 패키지 페이지는 최근 90일을 막대로 보여 줍니다.
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
+```
+
+```json
+{"name":"json","days":[{"date":"2026-12-01","downloads":3,"versions":[{"version":"1.2.0","downloads":3}]}]}
+```
 
 ## 문서
 
@@ -132,9 +159,15 @@ README에 넣을 최신 버전의 SVG 배지입니다. 패키지 페이지에 Ma
 [![json on packages.nabi-lang.org](https://packages.nabi-lang.org/packages/json/badge.svg)](https://packages.nabi-lang.org/packages/json)
 ```
 
+## 피드
+
+`GET /feed.atom`, `GET /packages/<name>/feed.atom`
+
+새 버전의 Atom 피드(`application/atom+xml`)입니다. 모든 패키지의 최신 버전 50개와 한 패키지의 최신 버전 50개이며, 각 항목은 그 버전의 페이지로 연결됩니다. 피드 리더는 홈 페이지, 패키지 목록, 각 패키지 페이지에서 피드를 찾습니다.
+
 ## 캐시
 
-캐시해도 되는 답(README 1분, 문서 1시간, 보관본 하루)에는 `ETag`가 붙습니다. `If-None-Match`로 돌려보내면 본문 없는 `304`를 받습니다. 패키지 정보와 문서 목록은 캐시하지 않습니다(`no-store`). index 파일은 쓸 때마다 확인합니다(index 파일 참고).
+캐시해도 되는 답(README 1분, 문서 1시간, 보관본 하루)에는 `ETag`가 붙습니다. `If-None-Match`로 돌려보내면 본문 없는 `304`를 받습니다. 패키지 정보, 내려받기 기록, 검색, 문서 목록은 캐시하지 않습니다(`no-store`). index 파일은 쓸 때마다 확인합니다(index 파일 참고).
 
 ## 요청 제한
 

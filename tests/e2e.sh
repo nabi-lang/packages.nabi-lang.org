@@ -569,13 +569,15 @@ await_page /packages/sub 'Helpers of mono'
 ok "publish from a subdirectory"
 
 # Search: every word in the name, description or keywords (any case, `-`
-# as `_`); name matches first, then the rest, each by name.
+# as `_`), ranked as the site ranks: the name, a name prefix, a name
+# holding the query, a keyword, the rest.
 names_of() { grep -o '"name":"[^"]*"' "$T/b" | sed -e 's/"name":"//' -e 's/"$//' | tr '\n' ' '; }
 req GET '/api/v1/search?q=Mono-Repo+helpers'
 expect_code 200 "search"
 [ "$(header content-type)" = "application/json" ] || fail "search type: $(header content-type)"
 [ "$(header access-control-allow-origin)" = "*" ] || fail "search cors"
-[ "$(cat "$T/b")" = '[{"name":"sub","version":"0.1.0","description":"Geometry helpers, a part of mono","keywords":["mono_repo"],"native":false}]' ] || fail "search body: $(cat "$T/b")"
+[ "$(cat "$T/b")" = '[{"name":"sub","version":"0.1.0","description":"Geometry helpers, a part of mono","keywords":["mono_repo"],"native":false,"official":false}]' ] || fail "search body: $(cat "$T/b")"
+[ "$(header x-total-count)" = 1 ] || fail "search total: $(header x-total-count)"
 req GET '/api/v1/search?q=geom'
 [ "$(names_of)" = "geom sub " ] || fail "search order: $(cat "$T/b")"
 req GET '/api/v1/search?q=ge_om'
@@ -585,7 +587,25 @@ req GET '/api/v1/search?q=geom+nothing'
 req GET '/api/v1/search?q=zlib'
 [ "$(cat "$T/b")" = '[]' ] || fail "native left out: $(cat "$T/b")"
 req GET '/api/v1/search?q=ZLIB&native=1'
-[ "$(cat "$T/b")" = '[{"name":"zlib","version":"1.3.1","description":"","keywords":[],"native":true}]' ] || fail "native search: $(cat "$T/b")"
+[ "$(cat "$T/b")" = '[{"name":"zlib","version":"1.3.1","description":"","keywords":[],"native":true,"official":false}]' ] || fail "native search: $(cat "$T/b")"
+# Pages, and the record with the total when a format is asked for.
+req GET '/api/v1/search?q=geom&per_page=1&page=2'
+[ "$(names_of)" = "sub " ] || fail "search page: $(cat "$T/b")"
+[ "$(header x-total-count)" = 2 ] || fail "search page total: $(header x-total-count)"
+req GET '/api/v1/search?q=geom&per_page=1&format=json'
+[ "$(cat "$T/b")" = '{"query":"geom","total":2,"page":1,"per_page":1,"packages":[{"name":"geom","version":"0.1.2","description":"Shapes","keywords":[],"native":false,"official":false}]}' ] || fail "search json record: $(cat "$T/b")"
+req GET '/api/v1/search?q=geom&page=3' -H 'Accept: application/nabion'
+expect_code 200 "search past the end"
+[ "$(header content-type)" = "application/nabion; charset=utf-8" ] || fail "search nabion type: $(header content-type)"
+[ "$(cat "$T/b")" = 'Search { query: "geom", total: 2, page: 3, per_page: 100, packages: [] }' ] || fail "search nabion record: $(cat "$T/b")"
+req GET '/api/v1/search?q=geom&per_page=101'
+expect_code 400 "per_page"
+expect_body '`per_page` is a whole number from 1 to 100' "per_page body"
+req GET '/api/v1/search?q=geom&page=0&format=nabion'
+expect_code 400 "page"
+expect_body '^Error { message: "`page` is a whole number' "search error nabion"
+req GET '/api/v1/search?q=geom&format=xml'
+expect_code 400 "search format"
 req GET '/api/v1/search'
 expect_code 400 "search without q"
 expect_body '^{"message":"`q` names the words to search for' "search error json"
@@ -888,6 +908,20 @@ req GET /api/v1/packages/geom/9.9.9/download
 expect_code 404 "no archive"
 req GET /api/v1/packages/geom
 expect_body 'url: "https://packages.test/api/v1/packages/geom/0.1.0/download" }, downloads: 1, recent_downloads: 1, published_by' "one download counted"
+# The daily series: the history of the days before today, then today
+# as counted so far.
+mkdir -p "$T/data/downloads"
+printf '20000 0.1.0 7\n20000 0.0.1 2\n' > "$T/data/downloads/geom.days"
+req GET '/api/v1/packages/geom/downloads?format=json'
+expect_code 200 "downloads series"
+[ "$(header access-control-allow-origin)" = "*" ] || fail "downloads cors"
+expect_body '^{"name":"geom","days":\[{"date":"2024-10-04","downloads":9,"versions":\[{"version":"0.0.1","downloads":2},{"version":"0.1.0","downloads":7}\]},{"date":"'"$(date -u +%F)"'","downloads":1,"versions":\[{"version":"0.1.0","downloads":1}\]}\]}$' "downloads series body"
+req GET /api/v1/packages/geom/downloads
+expect_body '^Downloads { name: "geom", days: \[Day { date: "2024-10-04", downloads: 9' "downloads series nabion"
+req GET /api/v1/packages/nope/downloads
+expect_code 404 "downloads of no package"
+req GET /api/v1/native/zlib/downloads
+expect_code 404 "no downloads of a native package"
 req GET /api/v1/native/zlib
 expect_code 200 "native api"
 expect_body 'meta: { license: "Zlib" }' "native api meta"
@@ -896,6 +930,19 @@ expect_code 404 "unknown package api"
 req POST /api/v1/packages/geom "${auth[@]}"
 expect_code 405 "package api method"
 ok "metadata api"
+
+# Feeds: every package's new versions, and one package's.
+await_page /feed.atom '<title>geom 0.1.0</title>'
+expect_code 200 "site feed"
+[ "$(header content-type)" = "application/atom+xml; charset=utf-8" ] || fail "feed type: $(header content-type)"
+expect_body '<link rel="self" type="application/atom+xml" href="https://packages.nabi-lang.org/feed.atom"/>' "site feed self"
+req GET /packages/geom/feed.atom
+expect_code 200 "package feed"
+expect_body '<entry><id>https://packages.nabi-lang.org/packages/geom/0.1.0</id><title>geom 0.1.0</title><updated>[0-9T:-]*Z</updated><author><name>alice</name></author>' "package feed entry"
+has -F 'sub 0.1.0' "$T/b" && fail "another package in a package feed"
+req GET /packages/geom
+expect_body '<link rel="alternate" type="application/atom+xml" title="geom on Nabi packages" href="/packages/geom/feed.atom">' "feed link"
+ok "feeds"
 
 # Owners: users who logged in here, organisations and teams.
 req POST /me/owners -H "Cookie: __Host-pkg_session=$sess" --data "csrf=$csrf&package=geom&login=acme"

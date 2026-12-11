@@ -1,6 +1,6 @@
 ## 概觀
 
-登錄庫在 `https://packages.nabi-lang.org/api/v1/` 提供幾種公開的讀取：套件的版本及其發布者、某個版本的 README、原始碼壓縮檔與文件、所有套件的文件狀態，以及安全性公告。這些讀取不需要權杖。寫入操作（`nabi publish`、`nabi yank`、擁有者、受信任的發布者）需要權杖，透過 `nabi` 進行，本頁不加說明。
+登錄庫在 `https://packages.nabi-lang.org/api/v1/` 提供幾種公開的讀取：套件的版本及其發布者、套件的搜尋、套件的每日下載次數、某個版本的 README、原始碼壓縮檔與文件、所有套件的文件狀態，以及安全性公告。這些讀取不需要權杖。寫入操作（`nabi publish`、`nabi yank`、擁有者、受信任的發布者）需要權杖，透過 `nabi` 進行，本頁不加說明。
 
 ```sh
 curl https://packages.nabi-lang.org/api/v1/packages/json
@@ -54,9 +54,11 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/search?q=<words>`
 
-名稱、描述或關鍵字中包含 `q` 的每個詞（以空格分隔）的套件，與 `nabi search` 列出的相同：不區分大小寫，`-` 與 `_` 視為相同。名稱中包含所有詞的套件排在前面，接著是其餘的套件，各組依名稱排序；最多 100 個。加上 `native=1` 會一併列出原生套件（預設的 `native=0` 不列出）。所有版本都已撤回的套件不列出。
+名稱、描述或關鍵字中包含 `q` 的每個詞（以空格分隔）的套件，與 `nabi search` 列出的相同：不區分大小寫，`-` 與 `_` 視為相同。排序與網站的搜尋相同：名稱與整個查詢相同的套件，接著是名稱以查詢開頭的套件、名稱包含查詢的套件、以查詢為關鍵字的套件，最後是其餘的套件；符合程度相同時官方套件在前，然後依名稱排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方套件（或只保留其餘的套件），與網站相同。加上 `native=1` 會一併列出原生套件（預設的 `native=0` 不列出）。所有版本都已撤回的套件不列出。
 
-回應一律是 JSON，為以下物件的清單：
+結果分頁回傳：`per_page`（1 到 100，預設 100）和 `page`（從 1 開始，預設 1）。超出末尾的頁為空。
+
+未要求格式時（沒有 `format`，且 `Accept` 既未指定 JSON 也未指定 NABION），回應是 JSON，為該頁的套件清單，全部結果的數量在 `X-Total-Count` 中：
 
 | 欄位 | 意義 |
 |------|------|
@@ -65,16 +67,27 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 | `description` | 網站上顯示的描述；沒有時為 `""` |
 | `keywords` | 發布時的關鍵字 |
 | `native` | 是否為原生套件 |
+| `official` | 是否為官方套件 |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 ```
 
 ```json
-[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-`q` 缺少或為空、長於 256 位元組或多於 16 個詞，或 `native` 不是 `0` 或 `1` 時，回應 400 與 `{"message": ".."}`；登錄庫建立套件清單期間回應 503。
+帶上 `format`，或指定 JSON 或 NABION 的 `Accept`（見格式）時，回應改為一筆記錄：`Search { query, total, page, per_page, packages }`，`total` 為全部結果的數量，`packages` 中每一項都有上表的欄位。
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
+```
+
+```json
+{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+```
+
+`q` 缺少或為空、長於 256 位元組或多於 16 個詞，`native` 不是 `0` 或 `1`，或 `page`、`per_page` 超出範圍時，回應 400 與 `{"message": ".."}`（要求 NABION 時為 `Error { message: ".." }`）；登錄庫建立套件清單期間回應 503。搜尋計入讀取的速率限制。
 
 ## README
 
@@ -87,6 +100,20 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 `GET /api/v1/packages/<name>/<version>/download`
 
 該版本的原始碼壓縮檔（`application/gzip`；所有路徑都在 `<name>-<version>/` 之下），即發布時保存的內容。請用該版本的 `archive.sha256` 驗證它，索引行中也有這個值。它的格式不隨 `Accept` 改變。每個回應完整壓縮檔的 `GET` 計為一次下載；`HEAD`、`304` 或錯誤不計。
+
+## 下載記錄
+
+`GET /api/v1/packages/<name>/downloads`
+
+套件的原始碼壓縮檔（見下載）在有下載的每一天的下載次數，由早到晚：`Downloads { name, days }`，每一天為 `Day { date, downloads, versions }`：`date` 是日期（UTC，`2026-12-01`），`downloads` 是所有版本的合計，`versions` 是每個版本的 `{ version, downloads }`。未列出的日子沒有下載。記錄從登錄庫開始保存之日算起，當天的次數會在當天持續增加。套件的頁面以長條圖顯示最近 90 天。
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
+```
+
+```json
+{"name":"json","days":[{"date":"2026-12-01","downloads":3,"versions":[{"version":"1.2.0","downloads":3}]}]}
+```
 
 ## 文件
 
@@ -157,9 +184,15 @@ curl https://packages.nabi-lang.org/index/ge/om/geom
 [![json on packages.nabi-lang.org](https://packages.nabi-lang.org/packages/json/badge.svg)](https://packages.nabi-lang.org/packages/json)
 ```
 
+## 訂閱源
+
+`GET /feed.atom`、`GET /packages/<name>/feed.atom`
+
+新版本的 Atom 訂閱源（`application/atom+xml`）：所有套件最新的 50 個版本，以及單一套件最新的 50 個版本，每個項目都連結到該版本的頁面。訂閱閱讀器可以從首頁、套件清單和每個套件的頁面找到它們。
+
 ## 快取
 
-可快取的回應（README 一分鐘、文件一小時、壓縮檔一天）帶有 `ETag`；在 `If-None-Match` 中將它送回，即可得到沒有內文的 `304`。套件資訊、文件串列與安全性公告一律不快取（`no-store`）。索引檔案每次使用時都會驗證（見索引）。
+可快取的回應（README 一分鐘、文件一小時、壓縮檔一天）帶有 `ETag`；在 `If-None-Match` 中將它送回，即可得到沒有內文的 `304`。套件資訊、下載記錄、搜尋、文件串列與安全性公告一律不快取（`no-store`）。索引檔案每次使用時都會驗證（見索引）。
 
 ## 速率限制
 
