@@ -160,6 +160,11 @@ pub struct Package {
     /// neither says anything about is a library.
     pub has_lib: bool = true;
     pub bins: List<str> = List::new();
+    /// Downloads of every version on each of the last downloads::RECENT
+    /// days, oldest first, the last being day `daily_end` (days since
+    /// 1970-01-01); empty when not counted.
+    pub daily: List<i64> = List::new();
+    pub daily_end: i64 = 0i64;
 }
 
 /// Whether `s` has an executable: `nabi install` installs it.
@@ -176,6 +181,10 @@ pub struct Data {
     pub names: Dict<i64, str> = Dict::new();
     /// Downloads by `<key>@<version>`: all and recent; none: not counted.
     pub downloads: Dict<str, (i64, i64)> | none = none;
+    /// Downloads by key, by day, over the last downloads::RECENT days up
+    /// to `today` (downloads::daily).
+    pub daily: Dict<str, Dict<i64, i64>> = Dict::new();
+    pub today: i64 = 0i64;
     /// Public security advisories by key (osv.nabi).
     pub advisories: Dict<str, List<pkg::osv::Advisory>> = Dict::new();
 }
@@ -1096,6 +1105,11 @@ pub fn load(dir: str, r: Readmes, data: Data) -> Index {
         s.owners = data.owners.get(key_of(k)) ?? List::new();
         s.advisories = data.advisories.get(key_of(k)) ?? List::new();
         s.official = l.official;
+        if data.downloads is Dict<str, (i64, i64)> {
+            let days = data.daily.get(key_of(k)) ?? Dict::new();
+            for d in (data.today - pkg::server::downloads::RECENT + 1i64)..(data.today + 1i64) { s.daily.push(days.get(d) ?? 0i64); }
+            s.daily_end = data.today;
+        }
         let vs: List<Version> = List::new();
         for v in by_name[k] { vs.push(v); }
         vs.sort_by(|a: Version, b: Version| cmp_vers(b.version, a.version));

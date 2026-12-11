@@ -12,7 +12,7 @@ use pkg::index;
 use pkg::index::ApiError;
 use pkg::json;
 use pkg::meta;
-use pkg::meta::{Release, Actor};
+use pkg::meta::{Actor, Release};
 use pkg::packages;
 use pkg::server::admin::admin_route;
 use pkg::server::advisories;
@@ -24,9 +24,9 @@ use pkg::server::mail;
 use pkg::server::names;
 use pkg::server::owners::{accept_invite, add_owner, add_trusted, managed, remove_owner, remove_trusted};
 use pkg::server::store::{Account, Db, Event, Locked, Owner, Removal, SCOPE_ADMIN, SCOPE_NEW, SCOPE_OWNERS, SCOPE_UPDATE, SCOPE_YANK, account_of, fill_owner_ids, load_db, lock_of, may_publish, now_secs, owners_of, record, release_at, removal_of, save_db, scope_says, token_at, token_scopes};
-use pkg::server::{Cfg, Resp, api_error, INDEX, is_admin, LOCK, may_act, nabion_resp, STALE};
+use pkg::server::{Cfg, INDEX, LOCK, Resp, STALE, api_error, is_admin, may_act, nabion_resp};
 use pkg::trust;
-use pkg::trust::{TrustedPublisher, TrustToken};
+use pkg::trust::{TrustToken, TrustedPublisher};
 use std::fs;
 use std::nabion;
 use std::nabion::Value;
@@ -236,6 +236,39 @@ fn package_info(cfg: Cfg, db: Db, native: bool, name: str) throws (ApiError) -> 
     }
     let official = !native && packages::pick_latest(vs).official;
     nabion_resp(200, "Package", [("name", Value::Str(name)), ("native", Value::Bool(native)), ("owners", Value::List(owners)), ("orgs", Value::List(orgs)), ("versions", Value::List(list)), ("official", Value::Bool(official)), ("downloads", Value::Int(Int::from(total))), ("recent_downloads", Value::Int(Int::from(total_recent)))])
+}
+
+/// `GET /api/v1/packages/<name>/downloads`: the package's archive
+/// downloads on each day there were any, oldest first, every version
+/// and each: `Downloads { name, days: [Day { date, downloads, versions:
+/// [{ version, downloads }] }] }`. Days not listed had none.
+fn downloads_of(cfg: Cfg, db: Db, name: str) throws (ApiError) -> Resp {
+    if !packages::is_name(name) { throw index::err(404, f"`{name}` is not a package name"); }
+    let k = index::key(name);
+    try gone(db, k, name, "");
+    if (try index::lines_for(cfg.index, false, name)).is_empty() { throw index::err(404, f"package `{name}` is not in the index"); }
+    let cs = try downloads::series(cfg.data, k) catch e { throw index::err(500, f"downloads: {e}"); };
+    let days: List<Value> = List::new();
+    let i = 0usize;
+    while i < cs.len() {
+        let day = cs[i].day;
+        let total = 0i64;
+        let vs: List<Value> = List::new();
+        while i < cs.len() && cs[i].day == day {
+            let f: Dict<str, Value> = Dict::new();
+            f.insert("version", Value::Str(cs[i].version));
+            f.insert("downloads", Value::Int(Int::from(cs[i].n)));
+            vs.push(Value::Struct { name: none, fields: f });
+            total += cs[i].n;
+            i += 1;
+        }
+        let f: Dict<str, Value> = Dict::new();
+        f.insert("date", Value::Str(pkg::server::account::date(day * 86400i64)));
+        f.insert("downloads", Value::Int(Int::from(total)));
+        f.insert("versions", Value::List(vs));
+        days.push(Value::Struct { name: "Day", fields: f });
+    }
+    nabion_resp(200, "Downloads", [("name", Value::Str(name)), ("days", Value::List(days))])
 }
 
 /// One version in `GET /api/v1/docs`: its commit and the state of its
@@ -724,6 +757,7 @@ fn api(cfg: Cfg, r: Request, client: str) throws (ApiError) -> Resp {
             if parts.len() == 3 && parts[2] == "download" && !native { return try download(cfg, db, parts[0], parts[1]); }
             if parts.len() == 3 && parts[2] == "docs" && !native { return try docs_of(cfg, db, parts[0], parts[1]); }
             if parts.len() == 2 && parts[1] == "advisories" && !native { return try advisories::of_package(cfg, db, parts[0], json); }
+            if parts.len() == 2 && parts[1] == "downloads" && !native { return try downloads_of(cfg, db, parts[0]); }
             if parts.len() != 1 { throw index::err(404, "no such API route"); }
             return try package_info(cfg, db, native, parts[0]);
         }

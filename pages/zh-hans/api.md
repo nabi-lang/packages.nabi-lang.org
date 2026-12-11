@@ -1,6 +1,6 @@
 ## 概述
 
-注册表在 `https://packages.nabi-lang.org/api/v1/` 提供几种公开的读取：包的版本及其发布者，某个版本的 README、源代码压缩包和文档，所有包的文档状态，以及安全公告。它们不需要令牌。写入操作（`nabi publish`、`nabi yank`、所有者、可信发布者）需要令牌，通过 `nabi` 完成，本页不作介绍。
+注册表在 `https://packages.nabi-lang.org/api/v1/` 提供几种公开的读取：包的版本及其发布者，包的搜索，包的每日下载次数，某个版本的 README、源代码压缩包和文档，所有包的文档状态，以及安全公告。它们不需要令牌。写入操作（`nabi publish`、`nabi yank`、所有者、可信发布者）需要令牌，通过 `nabi` 完成，本页不作介绍。
 
 ```sh
 curl https://packages.nabi-lang.org/api/v1/packages/json
@@ -54,9 +54,11 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/search?q=<words>`
 
-名称、描述或关键词中包含 `q` 的每个词（以空格分隔）的包，与 `nabi search` 列出的相同：不区分大小写，`-` 与 `_` 视为相同。名称中包含所有词的包排在前面，然后是其余的包，各组按名称排序；最多 100 个。加上 `native=1` 会同时列出原生包（默认的 `native=0` 不列出）。所有版本都已撤回的包不列出。
+名称、描述或关键词中包含 `q` 的每个词（以空格分隔）的包，与 `nabi search` 列出的相同：不区分大小写，`-` 与 `_` 视为相同。排序与网站的搜索相同：名称与整个查询相同的包，然后是名称以查询开头的包、名称包含查询的包、以查询为关键词的包，最后是其余的包；匹配程度相同时官方包在前，然后按名称排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方包（或只保留其余的包），与网站相同。加上 `native=1` 会同时列出原生包（默认的 `native=0` 不列出）。所有版本都已撤回的包不列出。
 
-响应始终是 JSON，为以下对象的列表：
+结果分页返回：`per_page`（1 到 100，默认 100）和 `page`（从 1 开始，默认 1）。超出末尾的页为空。
+
+未要求格式时（没有 `format`，且 `Accept` 既未指定 JSON 也未指定 NABION），响应是 JSON，为该页的包列表，全部结果的数量在 `X-Total-Count` 中：
 
 | 字段 | 含义 |
 |------|------|
@@ -65,16 +67,27 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 | `description` | 网站上显示的描述；没有时为 `""` |
 | `keywords` | 发布时的关键词 |
 | `native` | 是否为原生包 |
+| `official` | 是否为官方包 |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 ```
 
 ```json
-[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-`q` 缺失或为空、长于 256 字节或多于 16 个词，或 `native` 不是 `0` 或 `1` 时，返回 400 和 `{"message": ".."}`；注册表构建包列表期间返回 503。
+带上 `format`，或指定 JSON 或 NABION 的 `Accept`（见格式）时，响应改为一条记录：`Search { query, total, page, per_page, packages }`，`total` 为全部结果的数量，`packages` 中每一项都有上表的字段。
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
+```
+
+```json
+{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+```
+
+`q` 缺失或为空、长于 256 字节或多于 16 个词，`native` 不是 `0` 或 `1`，或 `page`、`per_page` 超出范围时，返回 400 和 `{"message": ".."}`（要求 NABION 时为 `Error { message: ".." }`）；注册表构建包列表期间返回 503。搜索计入读取的速率限制。
 
 ## README
 
@@ -87,6 +100,20 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 `GET /api/v1/packages/<name>/<version>/download`
 
 该版本的源代码压缩包（`application/gzip`；所有路径都在 `<name>-<version>/` 下），即发布时保存的内容。请用该版本的 `archive.sha256` 校验它，索引行中也有这个值。它的格式不随 `Accept` 改变。每个返回完整压缩包的 `GET` 计为一次下载；`HEAD`、`304` 或错误不计。
+
+## 下载历史
+
+`GET /api/v1/packages/<name>/downloads`
+
+包的源代码压缩包（见下载）在有下载的每一天的下载次数，从早到晚：`Downloads { name, days }`，每一天为 `Day { date, downloads, versions }`：`date` 是日期（UTC，`2026-12-01`），`downloads` 是所有版本的合计，`versions` 是每个版本的 `{ version, downloads }`。未列出的日子没有下载。记录从注册表开始保存之日算起，当天的次数会在当天不断增加。包的页面以柱状图显示最近 90 天。
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
+```
+
+```json
+{"name":"json","days":[{"date":"2026-12-01","downloads":3,"versions":[{"version":"1.2.0","downloads":3}]}]}
+```
 
 ## 文档
 
@@ -157,9 +184,15 @@ curl https://packages.nabi-lang.org/index/ge/om/geom
 [![json on packages.nabi-lang.org](https://packages.nabi-lang.org/packages/json/badge.svg)](https://packages.nabi-lang.org/packages/json)
 ```
 
+## 订阅源
+
+`GET /feed.atom`、`GET /packages/<name>/feed.atom`
+
+新版本的 Atom 订阅源（`application/atom+xml`）：所有包最新的 50 个版本，以及单个包最新的 50 个版本，每个条目都链接到该版本的页面。订阅阅读器可以从首页、包列表和每个包的页面找到它们。
+
 ## 缓存
 
-可缓存的响应（README 一分钟，文档一小时，压缩包一天）带有 `ETag`；在 `If-None-Match` 中把它发回，即可得到没有响应体的 `304`。包信息、文档列表和安全公告从不缓存（`no-store`）。索引文件每次使用时都会验证（见索引）。
+可缓存的响应（README 一分钟，文档一小时，压缩包一天）带有 `ETag`；在 `If-None-Match` 中把它发回，即可得到没有响应体的 `304`。包信息、下载历史、搜索、文档列表和安全公告从不缓存（`no-store`）。索引文件每次使用时都会验证（见索引）。
 
 ## 速率限制
 

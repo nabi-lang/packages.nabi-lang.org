@@ -17,6 +17,7 @@
 
 mod apidoc;
 mod docs;
+mod feed;
 mod index;
 mod json;
 mod layout;
@@ -304,6 +305,8 @@ fn main() throws {
             List::new()
         };
         data.downloads = server::downloads::sums(counts, server::downloads::today());
+        data.today = server::downloads::today();
+        data.daily = server::downloads::daily(counts, data.today);
         for a in db.advisories {
             if !osv::public(a) { continue; }
             advisories.push(a);
@@ -364,7 +367,8 @@ fn main() throws {
     // <dir>/<page> (ko/, zh-hans/, zh-hant/).
     for lg in lang::ALL {
         let o = |out: str| layout::in_lang(out, lg);
-        files.insert(o("index.html"), layout::page(site, o("index.html"), site.title, layout::landing(all, lg)));
+        let site_feed = feed::head_link(f"New versions on {site.title}", feed::SITE_OUT);
+        files.insert(o("index.html"), layout::page_desc(site, o("index.html"), site.title, "", layout::landing(all, lg), "", "", site_feed));
         // The guides and the policy: pages/<dir>/<name>.md in each language.
         let guides: List<(str, str, str)> = [
             ("publishing", tr(lg, "Using and publishing packages", "패키지 사용과 공개", "使用和发布包", "使用與發布套件"), tr(lg, "How to add a package as a dependency, and how a version gets into the index.", "패키지를 의존성으로 추가하는 방법과, 버전이 index에 들어가는 과정입니다.", "如何把包添加为依赖，以及一个版本如何进入索引。", "如何把套件新增為相依套件，以及一個版本如何進入索引。")),
@@ -385,7 +389,7 @@ fn main() throws {
             files.insert(o(slug + ".html"), layout::page_desc(site, o(slug + ".html"), title, about, layout::legal(doc)));
         }
         let (list_title, list_body) = layout::list_page(rows, "", "", lg);
-        files.insert(o("packages/index.html"), layout::page(site, o("packages/index.html"), list_title, list_body));
+        files.insert(o("packages/index.html"), layout::page_desc(site, o("packages/index.html"), list_title, "", list_body, "", "", site_feed));
         for s in all {
             let out = layout::package_out(s.name);
             // A standard library tier: one page, no versions or tabs.
@@ -400,7 +404,7 @@ fn main() throws {
             } else { ("", "") };
             let tab = |t: str, title: str, body: str| {
                 let to = if t == "readme" { out } else { layout::tab_out(s.name, t) };
-                files.insert(o(to), layout::page_desc(site, o(to), title, about, body, og, alt, layout::package_ld(site, s, t, lg)));
+                files.insert(o(to), layout::page_desc(site, o(to), title, about, body, og, alt, layout::package_ld(site, s, t, lg) + feed::head_link(f"{s.name} on {site.title}", feed::package_out(s.name))));
                 lastmod.insert(o(to), s.latest.date);
             };
             tab("readme", s.name, layout::package_page(site, s, lg));
@@ -483,15 +487,20 @@ fn main() throws {
     robots.push_str(f"Sitemap: {site.base_url}/sitemap.xml\n");
     try write(out_root, "robots.txt", robots.to_str());
     try write(out_root, "search-index.json", sx.to_str());
+    try write(out_root, feed::SITE_OUT, feed::site_feed(site, all));
     for s in all {
         if s.library { continue; }
         try write(out_root, layout::badge_out(s.name), layout::badge(s));
+        try write(out_root, feed::package_out(s.name), feed::package_feed(site, s));
     }
     try write(out_root, ".packages.nabion", (try nabion::to_str(rows)) + "\n");
     let statics: Set<str> = Set::new();
     statics.insert("search-index.json");
+    statics.insert(feed::SITE_OUT);
     for s in all {
-        if !s.library { statics.insert(layout::badge_out(s.name)); }
+        if s.library { continue; }
+        statics.insert(layout::badge_out(s.name));
+        statics.insert(feed::package_out(s.name));
     }
     // Served by `serve`, not files.
     for lg in lang::ALL {

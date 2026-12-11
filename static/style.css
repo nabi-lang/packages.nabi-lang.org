@@ -369,3 +369,9 @@ html:not(.js) .ipanel+.ipanel{border-top:1px solid var(--line)}
 .adv{margin-top:8px}
 .list-page>.callout{margin:16px 0}
 .list-page>.adv+.t-small{margin-top:24px}
+/* the side panel's downloads a day: plain bars, no axes */
+.dl-chart{display:block;margin-top:6px;max-width:100%;overflow:hidden}
+.dl-chart svg{display:block;max-width:100%}
+.dl-chart rect{fill:var(--acc)}
+.dl-chart rect:hover{fill:var(--ink)}
+.dl-chart line{stroke:var(--line);stroke-width:1}

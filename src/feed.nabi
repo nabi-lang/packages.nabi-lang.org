@@ -1,0 +1,139 @@
+// Atom feeds of new versions, written with the site: every package's
+// newest versions at /feed.atom, one package's at
+// /packages/<name>/feed.atom. A version is dated by its publish as
+// recorded (the data), else by the index commit that added its line;
+// one with neither is left out.
+
+use pkg::Site;
+use pkg::layout;
+use pkg::meta;
+use pkg::osv;
+use pkg::packages::{Package, Version};
+
+/// The most entries a feed holds.
+pub const MAX_ENTRIES: usize = 50;
+
+/// What serve sends a feed as (routes.nabi).
+pub const CONTENT_TYPE: str = "application/atom+xml; charset=utf-8";
+
+/// Where the site-wide feed is.
+pub const SITE_OUT: str = "feed.atom";
+
+/// Where the feed of package `name` is.
+pub fn package_out(name: str) -> str { f"packages/{name}/feed.atom" }
+
+/// The `<link>` a page's head names a feed with.
+pub fn head_link(title: str, out: str) -> str { f"<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{xml(title)}\" href=\"{layout::url(out)}\">\n" }
+
+/// `s` as XML text: escaped, the control characters XML 1.0 has no
+/// place for dropped.
+pub fn xml(s: str) -> str {
+    let out = StrBuf::new();
+    for c in s.chars() {
+        let n = c as u32;
+        if n < 32u32 && c != '\t' && c != '\n' && c != '\r' { continue; }
+        if n == 0xFFFEu32 || n == 0xFFFFu32 { continue; }
+        out.push(c);
+    }
+    web::chrome::esc(out.to_str())
+}
+
+/// When `v` was published, RFC 3339; `""` when not known.
+pub fn time_of(v: Version) -> str {
+    if let a: meta::Actor = v.by {
+        if a.at > 0i64 { return osv::rfc3339(a.at); }
+    }
+    if v.date.len() == 10 { return v.date + "T00:00:00Z"; }
+    ""
+}
+
+/// One feed entry: a version of a package.
+pub struct Entry {
+    pub name: str;
+    pub version: Version;
+    pub at: str;
+}
+
+/// The dated versions of `s`, newest first.
+fn entries_of(s: Package) -> List<Entry> {
+    let out: List<Entry> = List::new();
+    for v in s.versions {
+        let at = time_of(v);
+        if !at.is_empty() { out.push(Entry { name: s.name, version: v, at: at }); }
+    }
+    out
+}
+
+/// `es` newest first (then by name), at most MAX_ENTRIES.
+fn newest(es: List<Entry>) -> List<Entry> {
+    es.sort_by(|a: Entry, b: Entry| if a.at != b.at { b.at.cmp(a.at) } else if a.name != b.name { a.name.cmp(b.name) } else { b.version.version.cmp(a.version.version) });
+    let out: List<Entry> = List::new();
+    for e in es {
+        if out.len() == MAX_ENTRIES { break; }
+        out.push(e);
+    }
+    out
+}
+
+fn entry_xml(site: Site, e: Entry) -> str {
+    let v = e.version;
+    let link = site.base_url + layout::url(layout::ver_out(e.name, v.version));
+    let what = if v.description.is_empty() { f"{e.name} {v.version}, a Nabi package." } else { v.description };
+    let yanked = if v.yanked { " It was yanked." } else { "" };
+    let author = match v.by {
+        a: meta::Actor => if a.login.is_empty() { "" } else { f"<author><name>{xml(match a.via { w: meta::Via => meta::owner_of(w), none => a.login })}</name></author>" },
+        none => "",
+    };
+    f"<entry><id>{xml(link)}</id><title>{xml(e.name)} {xml(v.version)}</title><updated>{e.at}</updated>{author}<link rel=\"alternate\" type=\"text/html\" href=\"{xml(link)}\"/><summary>{xml(what + yanked)}</summary></entry>\n"
+}
+
+fn feed_xml(site: Site, out: str, title: str, page: str, es: List<Entry>) -> str {
+    let self_url = site.base_url + layout::url(out);
+    // An empty feed is as new as the oldest time Atom allows.
+    let updated = if es.is_empty() { "1970-01-01T00:00:00Z" } else { es[0].at };
+    let b = StrBuf::new();
+    b.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
+    b.push_str(f"<id>{xml(self_url)}</id><title>{xml(title)}</title><updated>{updated}</updated><author><name>{xml(site.title)}</name><uri>{xml(site.base_url)}</uri></author>\n");
+    b.push_str(f"<link rel=\"self\" type=\"application/atom+xml\" href=\"{xml(self_url)}\"/><link rel=\"alternate\" type=\"text/html\" href=\"{xml(page)}\"/>\n");
+    for e in es { b.push_str(entry_xml(site, e)); }
+    b.push_str("</feed>\n");
+    b.to_str()
+}
+
+/// The newest versions of every package in `all` (standard library
+/// tiers have none).
+pub fn site_feed(site: Site, all: List<Package>) -> str {
+    let es: List<Entry> = List::new();
+    for s in all {
+        if !s.library { es.extend(entries_of(s)); }
+    }
+    feed_xml(site, SITE_OUT, f"New versions on {site.title}", site.base_url + "/packages?sort=updated", newest(es))
+}
+
+/// The newest versions of `s`.
+pub fn package_feed(site: Site, s: Package) -> str { feed_xml(site, package_out(s.name), f"{s.name} on {site.title}", site.base_url + layout::url(layout::package_out(s.name)), newest(entries_of(s))) }
+
+#[test]
+fn feeds() {
+    let site = Site { title: "Nabi packages", tagline: "", index_repo: "", out: "" };
+    let v = |n: str, at: i64, date: str| Version { version: n, deps: List::new(), url: "", rev: "", tree: "", yanked: false, features: List::new(), date: date, by: if at > 0i64 { meta::Actor { id: 1i64, login: "ann", at: at } } else { none }, description: "A <b> & \u{1}" };
+    let p = |n: str, vs: List<Version>| Package { name: n, file: "", versions: vs, latest: vs[0], time: 0i64, date: "", readme: "", desc: "", rdeps: List::new(), facts: none, api: List::new(), api_none: "", import: "", meta: pkg::packages::no_meta() };
+    let a = p("a", [v("0.1.0", 1767312000i64, ""), v("0.2.0", 0i64, "2026-01-03"), v("0.3.0", 0i64, "")]);
+    let b = p("b", [v("1.0.0", 1767398400i64, "")]);
+    assert(time_of(a.versions[0]) == "2026-01-02T00:00:00Z" && time_of(a.versions[1]) == "2026-01-03T00:00:00Z" && time_of(a.versions[2]) == "", "times");
+    let f = site_feed(site, [a, b]);
+    // Newest first; an undated version left out.
+    let at = |s: str| f.find(s) ?? 999999usize;
+    assert(at("<title>a 0.2.0</title>") < at("<title>b 1.0.0</title>") && at("<title>b 1.0.0</title>") < at("<title>a 0.1.0</title>") && !f.contains("0.3.0"), f);
+    assert(f.contains("<updated>2026-01-03T00:00:00Z</updated><author><name>Nabi packages</name>"), "feed updated");
+    assert(f.contains("<summary>A &lt;b&gt; &amp; </summary>") && f.contains("<author><name>ann</name></author>"), f);
+    assert(f.contains("<id>https://packages.nabi-lang.org/packages/a/0.1.0</id>") && f.contains("href=\"https://packages.nabi-lang.org/feed.atom\""), f);
+    let one = package_feed(site, b);
+    assert(one.contains("<title>b on Nabi packages</title>") && one.contains("/packages/b/feed.atom") && !one.contains("a 0.1.0"), one);
+    let none_yet = package_feed(site, p("c", [v("0.1.0", 0i64, "")]));
+    assert(none_yet.contains("<updated>1970-01-01T00:00:00Z</updated>") && !none_yet.contains("<entry>"), none_yet);
+    let many: List<Version> = List::new();
+    for i in 0..(MAX_ENTRIES + 3) { many.push(v(f"0.{i}.0", 1767312000i64 + i as i64, "")); }
+    assert(package_feed(site, p("m", many)).split("<entry>").count() == MAX_ENTRIES + 1, "cap");
+    assert(head_link("x & y", package_out("a")) == "<link rel=\"alternate\" type=\"application/atom+xml\" title=\"x &amp; y\" href=\"/packages/a/feed.atom\">\n", "head link");
+}

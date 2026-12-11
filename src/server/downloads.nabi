@@ -4,6 +4,12 @@
 // old file in one rename: a crash loses at most that minute. Days before
 // the last RECENT are folded into one count per version (day 0), so the
 // file grows with the versions, not with time.
+//
+// The history keeps every day: once a day is over its counts are
+// appended to its package's file, one line a version, and never
+// rewritten (GET /api/v1/packages/<name>/downloads):
+//
+//   PACKAGES_DATA/downloads/<key>.days   `<day> <version> <n>`, by day
 
 use pkg::server::STALE;
 use pkg::server::store::now_secs;
@@ -35,6 +41,8 @@ const REBUILD_SECS: i64 = 3600i64;
 /// Downloads by `name@version`, by day.
 static COUNTS: Mutex<Dict<str, Dict<i64, i64>>> = Mutex::new(Dict::new());
 static DIRTY: Atomic<i32> = Atomic::new(0);
+/// The last day the history holds for every package (close).
+static CLOSED: Atomic<i64> = Atomic::new(0i64);
 
 pub fn today() -> i64 { now_secs() / 86400i64 }
 
@@ -105,6 +113,12 @@ pub fn start(dir: str) {
         let pending = false;
         loop {
             thread::sleep(Duration::secs(FLUSH_SECS));
+            // The first pass after midnight (UTC), or after a start.
+            let t = today();
+            if CLOSED.load() < t - 1i64 {
+                try close(dir, snapshot(), t) catch e { eprintln(f"downloads: history: {e}"); };
+                CLOSED.store(t - 1i64);
+            }
             if DIRTY.swap(0) == 1 {
                 try flush(dir) catch e {
                     eprintln(f"downloads: {e}");
@@ -175,6 +189,91 @@ pub fn flush(dir: str) throws {
     try fs::write_atomic(file_of(dir), (try nabion::to_str(snapshot())) + "\n");
 }
 
+/// The history file of package `k` (`index::key`) under `dir`.
+pub fn history_of(dir: str, k: str) -> str { f"{dir}/downloads/{k}.days" }
+
+/// The lines of a history file; a line that cannot be read is skipped.
+pub fn parse_history(k: str, text: str) -> List<Count> {
+    let out: List<Count> = List::new();
+    for l in text.split("\n") {
+        let ws: List<str> = List::new();
+        for w in l.split(" ") {
+            if !w.is_empty() { ws.push(w); }
+        }
+        if ws.len() != 3 { continue; }
+        let day = try ws[0].parse::<i64>() catch _ { continue; };
+        let n = try ws[2].parse::<i64>() catch _ { continue; };
+        if day > 0i64 && n > 0i64 { out.push(Count { name: k, version: ws[1], day: day, n: n }); }
+    }
+    out
+}
+
+/// The history of package `k`; empty when it has none.
+pub fn history(dir: str, k: str) throws -> List<Count> {
+    let p = history_of(dir, k);
+    if !fs::exists(p) { return List::new(); }
+    parse_history(k, try fs::read_to_str(p))
+}
+
+fn last_day(cs: List<Count>) -> i64 {
+    let top = 0i64;
+    for c in cs {
+        if c.day > top { top = c.day; }
+    }
+    top
+}
+
+/// Append to each package's history the days of `cs` before `today`
+/// that it does not hold yet: those after its last day, so a second
+/// call adds nothing.
+pub fn close(dir: str, cs: List<Count>, today: i64) throws {
+    let by: Dict<str, List<Count>> = Dict::new();
+    for c in cs {
+        if c.day <= 0i64 || c.day >= today || c.n <= 0i64 { continue; }
+        let l = by.get(c.name) ?? List::new();
+        l.push(c);
+        by.insert(c.name, l);
+    }
+    for k in by.keys() {
+        let since = last_day(try history(dir, k));
+        let add = StrBuf::new();
+        let days = by[k];
+        days.sort_by(|a: Count, b: Count| if a.day != b.day { a.day.cmp(b.day) } else { a.version.cmp(b.version) });
+        for c in days {
+            if c.day > since { add.push_str(f"{c.day} {c.version} {c.n}\n"); }
+        }
+        if add.len() == 0 { continue; }
+        let p = history_of(dir, k);
+        try fs::create_dir_all(web::build::dir_of(p));
+        let f = try fs::File::append(p);
+        try f.write_all(add.to_str());
+        try f.close();
+    }
+}
+
+/// Every day package `k` was downloaded on, by day then version: the
+/// history, then the days counted since it was last appended to.
+pub fn series(dir: str, k: str) throws -> List<Count> {
+    let out = try history(dir, k);
+    let since = last_day(out);
+    for c in snapshot() {
+        if c.name == k && c.day > since { out.push(c); }
+    }
+    out.sort_by(|a: Count, b: Count| if a.day != b.day { a.day.cmp(b.day) } else { a.version.cmp(b.version) });
+    out
+}
+
+/// Downloads of each package (by `index::key`, every version) on each
+/// of the last RECENT days before `today`, today included.
+pub fn daily(cs: List<Count>, today: i64) -> Dict<str, Dict<i64, i64>> {
+    let out: Dict<str, Dict<i64, i64>> = Dict::new();
+    for c in cs {
+        if c.day <= today - RECENT || c.day > today { continue; }
+        add(out, c.name, c.day, c.n);
+    }
+    out
+}
+
 #[test]
 fn folding() {
     let cs = [Count { name: "json", version: "1.0.0", day: 1000i64, n: 2i64 }, Count { name: "json", version: "1.0.0", day: 10i64, n: 3i64 }, Count { name: "json", version: "1.0.0", day: 0i64, n: 1i64 }, Count { name: "geom", version: "0.1.0", day: 999i64, n: 0i64 }];
@@ -194,4 +293,29 @@ fn folding() {
     let back = try read(dir) catch e { panic(f"{e}"); };
     try fs::remove_dir_all(dir) catch _ {};
     assert(back.len() == 1 && back[0].name == "x" && back[0].n == 2i64 && back[0].day == today(), "written");
+}
+
+#[test]
+fn history_kept() {
+    let dir = f"{std::env::temp_dir()}/nabi-packages-history-{std::process::id()}";
+    try fs::create_dir_all(dir) catch e { panic(f"{e}"); };
+    let c = |n: str, v: str, d: i64, k: i64| Count { name: n, version: v, day: d, n: k };
+    let cs = [c("geom", "0.2.0", 1001i64, 2i64), c("geom", "0.1.0", 1001i64, 1i64), c("geom", "0.1.0", 1000i64, 4i64), c("geom", "0.1.0", 0i64, 9i64), c("geom", "0.1.0", 1002i64, 5i64), c("json", "1.0.0", 999i64, 3i64)];
+    try close(dir, cs, 1002i64) catch e { panic(f"{e}"); };
+    // Today stays out, and so does day 0; a second close adds nothing.
+    try close(dir, cs, 1002i64) catch e { panic(f"{e}"); };
+    let text = try fs::read_to_str(history_of(dir, "geom")) catch e { panic(f"{e}"); };
+    assert(text == "1000 0.1.0 4\n1001 0.1.0 1\n1001 0.2.0 2\n", text);
+    // The next day appends only what is new.
+    cs.push(c("geom", "0.2.0", 1003i64, 1i64));
+    try close(dir, cs, 1004i64) catch e { panic(f"{e}"); };
+    let h = try history(dir, "geom") catch e { panic(f"{e}"); };
+    assert(h.len() == 5 && h[3].day == 1002i64 && h[3].n == 5i64 && h[4].day == 1003i64, f"{h.len()}");
+    assert((try history(dir, "json") catch e { panic(f"{e}"); }).len() == 1, "json");
+    assert((try history(dir, "none") catch e { panic(f"{e}"); }).is_empty(), "no history");
+    // A torn or foreign line is skipped.
+    assert(parse_history("x", "5 1.0.0 2\nbad\n6 1.0.0\n0 1.0.0 3\n7 1.0.0 x\n").len() == 1, "parse");
+    try fs::remove_dir_all(dir) catch _ {};
+    let d = daily(cs, 1002i64);
+    assert(d["geom"].get(1001i64) == 3i64 && d["geom"].get(1000i64) == 4i64 && d["geom"].get(0i64) is none && d["geom"].get(1003i64) is none, "daily");
 }

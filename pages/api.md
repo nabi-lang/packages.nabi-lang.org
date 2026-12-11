@@ -1,6 +1,6 @@
 ## Overview
 
-The registry answers a few public reads at `https://packages.nabi-lang.org/api/v1/`: a package's versions and who published them, a search of the packages, a version's README, source archive and docs, every package's docs state, and the security advisories. They need no token. Writes (`nabi publish`, `nabi yank`, owners, trusted publishers) take a token and are made with `nabi`; they are not described here.
+The registry answers a few public reads at `https://packages.nabi-lang.org/api/v1/`: a package's versions and who published them, a search of the packages, a package's downloads by day, a version's README, source archive and docs, every package's docs state, and the security advisories. They need no token. Writes (`nabi publish`, `nabi yank`, owners, trusted publishers) take a token and are made with `nabi`; they are not described here.
 
 ```sh
 curl https://packages.nabi-lang.org/api/v1/packages/json
@@ -54,9 +54,11 @@ Each `Version`:
 
 `GET /api/v1/search?q=<words>`
 
-The packages whose name, description or keywords hold every word of `q` (separated by spaces), as `nabi search` lists them: any case, `-` and `_` the same. Packages with every word in the name come first, then the rest, each group by name; at most 100. Add `native=1` for native packages too (`native=0`, the default, leaves them out). Packages whose every version is yanked are left out.
+The packages whose name, description or keywords hold every word of `q` (separated by spaces), as `nabi search` lists them: any case, `-` and `_` the same. They are ranked as the site's search ranks them: the package named by the whole query, then names that start with it, names that hold it, packages with it as a keyword, and the rest; official packages first among equals, then by name. `official:yes` (or `official:no`) in `q` keeps only official packages (or only the others), as on the site. Add `native=1` for native packages too (`native=0`, the default, leaves them out). Packages whose every version is yanked are left out.
 
-The answer is always JSON, a list of:
+The results come in pages: `per_page` (1 to 100, 100 by default) and `page` (from 1, 1 by default). A page past the end is empty.
+
+Asked for no format (no `format`, and an `Accept` that names neither JSON nor NABION), the answer is JSON, a list of the page's packages, with the number of all results in `X-Total-Count`:
 
 | Field | Meaning |
 |-------|---------|
@@ -65,16 +67,27 @@ The answer is always JSON, a list of:
 | `description` | Its description as the site shows it; `""` when it has none |
 | `keywords` | Its keywords, as published |
 | `native` | A native package |
+| `official` | An official package |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 ```
 
 ```json
-[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false}]
+[{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-A `q` that is missing or blank, longer than 256 bytes or of more than 16 words, or a `native` other than `0` or `1`, is a 400 with `{"message": ".."}`; a 503 while the registry builds its package list.
+With `format`, or an `Accept` that names JSON or NABION (see Formats), the answer is a record instead: `Search { query, total, page, per_page, packages }`, `total` being the number of all results and each of `packages` having the fields above.
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
+```
+
+```json
+{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+```
+
+A `q` that is missing or blank, longer than 256 bytes or of more than 16 words, a `native` other than `0` or `1`, or a `page` or `per_page` out of range, is a 400 with `{"message": ".."}` (`Error { message: ".." }` when NABION was asked for); a 503 while the registry builds its package list. Searches count toward the rate limit of reads.
 
 ## README
 
@@ -87,6 +100,20 @@ The README sent with that version, as `text/markdown`; in JSON, `{ "name", "vers
 `GET /api/v1/packages/<name>/<version>/download`
 
 The version's source archive (`application/gzip`; every path under `<name>-<version>/`), as kept at publish. Check it against the version's `archive.sha256`, which the index line carries too. Its format does not change with `Accept`. Each `GET` answered with the whole archive counts one download; a `HEAD`, a `304` or an error does not.
+
+## Download history
+
+`GET /api/v1/packages/<name>/downloads`
+
+The downloads of the package's source archives (see Download) on each day there were any, oldest first: `Downloads { name, days }`, each day being `Day { date, downloads, versions }`: `date` the day (UTC, `2026-12-01`), `downloads` every version's, and `versions` each version's `{ version, downloads }`. A day not listed had none. The days go back to when the registry started keeping them, and today's count grows during the day. The package's page draws the last 90 days.
+
+```sh
+curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
+```
+
+```json
+{"name":"json","days":[{"date":"2026-12-01","downloads":3,"versions":[{"version":"1.2.0","downloads":3}]}]}
+```
 
 ## Docs
 
@@ -157,9 +184,15 @@ An SVG badge of the latest version for a README, with its Markdown on the packag
 [![json on packages.nabi-lang.org](https://packages.nabi-lang.org/packages/json/badge.svg)](https://packages.nabi-lang.org/packages/json)
 ```
 
+## Feeds
+
+`GET /feed.atom`, `GET /packages/<name>/feed.atom`
+
+Atom feeds (`application/atom+xml`) of new versions: the newest 50 of every package, and the newest 50 of one package, each entry linking to the version's page. A feed reader finds them from the home page, the package list and each package's page.
+
 ## Caching
 
-An answer that may be cached (READMEs a minute, docs an hour, archives a day) carries an `ETag`; send it back in `If-None-Match` for a `304` with no body. Package info, the docs list and advisories are never cached (`no-store`). The index's files are checked on every use (see Index).
+An answer that may be cached (READMEs a minute, docs an hour, archives a day) carries an `ETag`; send it back in `If-None-Match` for a `304` with no body. Package info, download history, searches, the docs list and advisories are never cached (`no-store`). The index's files are checked on every use (see Index).
 
 ## Rate limits
 
