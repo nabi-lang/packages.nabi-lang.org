@@ -1,7 +1,7 @@
 Package {
     name: "packages_nabi_lang_org",
     version: "0.1.0",
-    toolchain: "0.1",
+    toolchain: "0.2",
     deps: {
         "markdown": Dep::path("../markdown"),
         "nabi-syntax": Dep::path("../nabi-syntax"),

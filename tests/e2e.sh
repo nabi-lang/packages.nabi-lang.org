@@ -612,10 +612,13 @@ cat > "$T/src/shapes/nabi.nabion" <<'EOF2'
 Package {
     name: "shapes",
     version: "0.2.0",
-    nabi_version: "0.1.0",
+    nabi_version: "NABI_SERIES",
     license: "MIT",
 }
 EOF2
+# The series of the nabi under test: publish refuses any other.
+series=$(nabi --version | sed -n 's/^nabi \([0-9]*\.[0-9]*\)\..*/\1/p')
+sed -i.bak "s/NABI_SERIES/$series.0/" "$T/src/shapes/nabi.nabion" && rm "$T/src/shapes/nabi.nabion.bak"
 printf '# shapes\n\nPlane shapes.\n' > "$T/src/shapes/README.md"
 cat > "$T/src/shapes/src/lib.nabi" <<'EOF2'
 //! Plane shapes.
@@ -682,7 +685,7 @@ expect_body '/packages/shapes/0.2.0">docs</a>' "docs in the versions table"
 # A scan that fails does not stop the publish; the page says why.
 cp "$T/src/shapes/src/lib.nabi" "$T/lib.keep"
 head -c 9000000 /dev/zero | tr '\0' ' ' >> "$T/src/shapes/src/lib.nabi"
-sed -i.bak -e 's/0.2.0/0.2.1/' "$T/src/shapes/nabi.nabion" && rm "$T/src/shapes/nabi.nabion.bak"
+sed -i.bak -e 's/^    version: "0.2.0"/    version: "0.2.1"/' "$T/src/shapes/nabi.nabion" && rm "$T/src/shapes/nabi.nabion.bak"
 git -C "$T/src/shapes" -c user.name=t -c user.email=t@t commit -q -am big
 nabi_client publish --registry "file://$T/remote.git" >"$T/client.log" 2>&1 || fail "nabi publish of a big package: $(cat "$T/client.log")"
 grep -q "docs: src/ has [0-9]* bytes of .nabi; docs are made for at most 8388608" "$T/client.log" || fail "docs warning: $(cat "$T/client.log")"
