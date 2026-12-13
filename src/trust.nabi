@@ -24,7 +24,8 @@ pub const MAX_JWT: usize = 8192;
 /// Trusted publishers per package.
 pub const MAX_PER_PACKAGE: usize = 16;
 
-/// A workflow that may publish `package`.
+/// A workflow that may publish `package`, a native package when it is
+/// `native/<name>`.
 #[derive(Nabion)]
 #[nabion(deny_unknown_fields)]
 pub struct TrustedPublisher {
@@ -208,7 +209,8 @@ pub fn is_workflow(s: str) -> bool {
 
 /// Refuse a publisher that could never match, or match too much.
 pub fn check_publisher(p: TrustedPublisher) throws (ApiError) {
-    if !packages::is_name(p.package) { throw index::err(400, f"`{p.package}` is not a package name"); }
+    let name = p.package.strip_prefix("native/") ?? p.package;
+    if !packages::is_name(name) { throw index::err(400, f"`{p.package}` is not a package name; a native package is `native/<name>`"); }
     if !is_repo(p.repository) { throw index::err(400, f"`{p.repository}` is not a GitHub repository; write `owner/repo`"); }
     if !is_workflow(p.workflow) { throw index::err(400, f"`{p.workflow}` is not a workflow file name; write the file's name under .github/workflows, e.g. `publish.yml`"); }
     if p.environment.len() > 255 || p.environment.trim() != p.environment { throw index::err(400, "an environment name is at most 255 bytes, with no spaces around it"); }
@@ -426,6 +428,16 @@ fn claim_matching() {
     let status = 0;
     try check_publisher(publisher("geom", "acme/geom", "../x.yml", "")) catch e { status = e.status; };
     expect(status == 400, "bad workflow");
+    try! check_publisher(publisher("native/wgpu-native", "acme/geom", "native.yml", "release"));
+    for bad in ["native/", "native/native/x", "other/x", "Native/x"] {
+        status = 0;
+        try check_publisher(publisher(bad, "acme/geom", "native.yml", "")) catch e { status = e.status; };
+        expect(status == 400, f"bad package {bad}");
+    }
+    // A native publisher grants the key the native publish checks.
+    let nc = (try! parse_jwt(sign(HEADER, claims("")))).claims;
+    let keys = grant([publisher("native/wgpu-native", "acme/geom", "publish.yml", "")], nc);
+    expect(keys.len() == 1 && keys[0] == "native/wgpu_native", f"native grant {keys.len()}");
 }
 
 #[test]
