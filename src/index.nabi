@@ -9,9 +9,9 @@ use core::cmp::Ordering;
 use core::crypto::HashAlgorithm;
 use core::encoding::hex;
 use std::fs;
-use std::net::IpAddr;
 use std::nabion;
 use std::nabion::Value;
+use std::net::IpAddr;
 
 /// A refused request: HTTP status and message.
 pub struct ApiError {
@@ -643,6 +643,10 @@ const EXTRA_BYTES: usize = 16384;
 /// `Meta.extra` and named in `warnings`, so a newer client's fields reach
 /// the API before the server learns them.
 pub fn check_meta(v: Value, links: str, warnings: List<str>) throws (ApiError) -> (meta::Meta, str) {
+    // `{}` reads as an empty dict: a native file with no metadata sends it.
+    if let Value::Dict(d) = v {
+        if d.len() == 0 { return (meta::empty(), ""); }
+    }
     let f = record(v, "") ?? (record(v, "Meta") ?? { throw bad("`meta` is `{ description: .., license: .., .. }`"); });
     let known: List<str> = ["publish", "metadata", "has_lib", "bin_names", "size", "readme_content"];
     for k in META_STRS { known.push(k); }
@@ -1201,6 +1205,8 @@ fn entries() {
     expect(meta_status(good, "{ x: \"" + "a".repeat(20000) + "\" }") == 400, "unknown keys capped");
     let more = try parse_publish(f"Publish {{ entry: {good}, meta: {{ has_lib: true, bin_names: [\"geom-cli\"], size: 4096, readme_content: \"# geom\\n\" }} }}") catch x { panic(x.msg); };
     expect((more.meta.has_lib ?? false) && more.meta.bin_names[0] == "geom-cli" && (more.meta.size ?? 0i64) == 4096i64 && more.readme == "# geom\n" && more.warnings.is_empty(), "targets, size, readme");
+    let none_sent = try parse_publish(f"Publish {{ entry: {good}, meta: {{}} }}") catch x { panic(x.msg); };
+    expect(none_sent.meta.description.is_empty() && none_sent.readme.is_empty() && none_sent.warnings.is_empty(), "empty meta");
     expect(meta_status(good, "{ size: -1 }") == 400 && meta_status(good, "{ has_lib: 1 }") == 400 && meta_status(good, "{ bin_names: [\"a b\"] }") == 400, "target shapes");
     expect(meta_status(good, "{ readme_content: \"" + "a".repeat(README_MAX + 1) + "\" }") == 400, "readme cap");
     expect(meta_status(good, "{ homepage: \"javascript:x\" }") == 400, "homepage scheme");
