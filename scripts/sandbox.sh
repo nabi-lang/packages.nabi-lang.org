@@ -9,8 +9,9 @@
 # NABI_HOME) and `offline` for `nabi doc --sandbox`. Inside, the process
 # sees /usr and the toolchain read-only, the job directory (the package
 # directory's parent) writable, NABI_HOME writable in `net` and
-# read-only in `offline`, a fresh /proc and /tmp and a /dev with null:
-# no other file of the machine (not the server's data, its .env or its
+# read-only in `offline`, a fresh /proc and /tmp and a /dev with null
+# and urandom (git's temporary files read it where git has no
+# getrandom, as on Ubuntu 24.04): no other file of the machine (not the server's data, its .env or its
 # keys), no other process. `net` keeps the network and the files curl
 # and git need for it (/etc/ssl, /etc/resolv.conf, ..); `offline` has
 # none. Limits: 16 GiB of address space (nabic reserves stacks it does
@@ -19,9 +20,10 @@
 # service with MemoryMax= in its unit.
 #
 # Needs bubblewrap and util-linux's prlimit, and unprivileged user
-# namespaces (Ubuntu 24.04 and later: bubblewrap's AppArmor profile
-# allows them). PACKAGES_DOC_NABI must be the toolchain's own nabi, not
-# the ~/.nabi/bin proxy, so its directory is bound.
+# namespaces: Ubuntu 24.04 needs an AppArmor profile that gives bwrap
+# `userns` (nabi-lang/infra installs one); 26.04 ships one,
+# bwrap-userns-restrict. PACKAGES_DOC_NABI must be the toolchain's own
+# nabi, not the ~/.nabi/bin proxy, so its directory is bound.
 set -eu
 
 if [ "${1-}" = --check ]; then
@@ -70,7 +72,7 @@ exec prlimit --as=17179869184 --cpu=300 --fsize=268435456 --core=0 -- \
     --setenv NABI_JOBS "${NABI_JOBS:-2}" \
     --ro-bind /usr /usr \
     --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind-try /bin /bin \
-    --proc /proc --tmpfs /dev --dev-bind /dev/null /dev/null --tmpfs /tmp \
+    --proc /proc --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom --tmpfs /tmp \
     $etc \
     --ro-bind "$root" "$root" \
     $homebind "$home" "$home" \
