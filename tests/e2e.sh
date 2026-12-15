@@ -586,7 +586,13 @@ ok "publish from a subdirectory"
 # as `_`), ranked as the site ranks: the name, a name prefix, a name
 # holding the query, a keyword, the rest.
 names_of() { grep -o '"name":"[^"]*"' "$T/b" | sed -e 's/"name":"//' -e 's/"$//' | tr '\n' ' '; }
-req GET '/api/v1/search?q=Mono-Repo+helpers'
+# The search reads public/.packages.nabion, which can lag the page by a
+# rebuild on a busy runner: wait for sub to be in it.
+for _ in $(seq 100); do
+    req GET '/api/v1/search?q=Mono-Repo+helpers'
+    [ "$(cat "$T/b")" != '[]' ] && break
+    sleep 0.2
+done
 expect_code 200 "search"
 [ "$(header content-type)" = "application/json" ] || fail "search type: $(header content-type)"
 [ "$(header access-control-allow-origin)" = "*" ] || fail "search cors"
