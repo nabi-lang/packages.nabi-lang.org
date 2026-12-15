@@ -1,11 +1,12 @@
 // `GET /api/v1/search?q=<words>[&native=1][&page=<n>][&per_page=<n>]`:
 // the packages whose name, description or keywords hold every word of the
-// query, ranked as the site's search ranks them (layout::search). Asked
-// for neither format, the answer is the JSON list `nabi search` reads;
-// with `format` or an Accept naming JSON or NABION, a `Search` record
-// with the total. The site's package list (`public/.packages.nabion`)
-// holds what `/packages?q=` searches; native packages come from the
-// index and the data.
+// query, ranked as the site's search ranks them (layout::search: how the
+// name matches, keywords, then official, then downloads). Asked for
+// neither format, the answer is the JSON list `nabi search` reads; with
+// `format` or an Accept naming JSON or NABION, a `Search` record with the
+// total. The site's package list (`public/.packages.nabion`) holds what
+// `/packages?q=` searches; native packages come from the index and the
+// data. The header's search box asks here (`fix=1`, `library=1`).
 
 use pkg::Site;
 use pkg::index;
@@ -17,7 +18,7 @@ use pkg::meta;
 use pkg::packages;
 use pkg::server::api::{accept_q, as_json, open_to_all, wants_json};
 use pkg::server::limit;
-use pkg::server::routes::rows;
+use pkg::server::routes::{counted, rows};
 use pkg::server::store::{Db, Removal, load_db, removal_of};
 use pkg::server::{Cfg, Resp, api_error, nabion_resp};
 use std::fs;
@@ -42,6 +43,13 @@ pub struct Found {
     pub keywords: List<str>;
     pub native: bool = false;
     pub official: bool = false;
+    /// All versions' downloads so far.
+    pub downloads: i64 = 0i64;
+    /// It has an executable (`nabi install`).
+    pub bin: bool = false;
+    /// A standard library tier (`library=1`): no version, it ships with
+    /// the toolchain.
+    pub library: bool = false;
 }
 
 /// `s` as search compares it: lowercase, `_` as `-`.
@@ -59,7 +67,8 @@ pub fn words(q: str) -> List<str> {
 
 /// The packages of `all` with every word of `q` in the name, the
 /// description or a keyword, that pass its `official:` filter, best
-/// first: by layout::rank_of, then official ones, then by name.
+/// first: by layout::rank_of, then as layout::before (official, more
+/// downloads, name).
 pub fn find(all: List<Found>, q: str) -> List<Found> {
     let ws = words(q);
     let only = layout::filter_of(q.replace("\n", " "));
@@ -81,7 +90,7 @@ pub fn find(all: List<Found>, q: str) -> List<Found> {
         }
         if found { hits.push((if ws.is_empty() { 0 } else { layout::rank_of(n, ks, whole) }, f)); }
     }
-    hits.sort_by(|a: (i32, Found), b: (i32, Found)| if a.0 != b.0 { a.0.cmp(b.0) } else if a.1.official != b.1.official { b.1.official.cmp(a.1.official) } else if a.1.name != b.1.name { a.1.name.cmp(b.1.name) } else { a.1.native.cmp(b.1.native) });
+    hits.sort_by(|a: (i32, Found), b: (i32, Found)| if a.0 != b.0 { a.0.cmp(b.0) } else if a.1.name == b.1.name { a.1.native.cmp(b.1.native) } else { layout::before(a.1.official, a.1.downloads, a.1.name, b.1.official, b.1.downloads, b.1.name) });
     let out: List<Found> = List::new();
     for (_, f) in hits { out.push(f); }
     out
@@ -99,13 +108,13 @@ pub fn page_of(all: List<Found>, page: usize, per: usize) -> List<Found> {
     out
 }
 
-/// The site's rows that search lists: not a standard library tier, and
-/// not every version yanked.
-pub fn of_rows(rs: List<Row>) -> List<Found> {
+/// The site's rows that search lists: not every version yanked, and not
+/// a standard library tier unless `library`.
+pub fn of_rows(rs: List<Row>, library: bool = false) -> List<Found> {
     let out: List<Found> = List::new();
     for r in rs {
-        if r.library || r.yanked { continue; }
-        out.push(Found { name: r.name, version: r.version, description: r.desc, keywords: r.keywords, official: r.official });
+        if (r.library && !library) || (r.yanked && !r.library) { continue; }
+        out.push(Found { name: r.name, version: if r.library { "" } else { r.version }, description: r.desc, keywords: r.keywords, official: r.official, downloads: r.downloads, bin: r.bin, library: r.library });
     }
     out
 }
@@ -149,9 +158,10 @@ pub fn to_json(found: List<Found>) -> str {
     f"[{items.join(",\n")}]\n"
 }
 
-/// `found` as the answer's record: `Search { query, total, page,
-/// per_page, packages: [Package { .. }] }`, in NABION.
-pub fn to_record(q: str, total: usize, page: usize, per: usize, found: List<Found>) -> Resp {
+/// `found` as the answer's record: `Search { query, fixed, total, page,
+/// per_page, packages: [Package { .. }] }`, in NABION; `fixed` is the
+/// corrected query the packages are for, `""` when they are for `q`.
+pub fn to_record(q: str, total: usize, page: usize, per: usize, found: List<Found>, fixed: str = "") -> Resp {
     let num = |n: usize| Value::Int(Int::from(n as i64));
     let list: List<Value> = List::new();
     for f in found {
@@ -164,9 +174,12 @@ pub fn to_record(q: str, total: usize, page: usize, per: usize, found: List<Foun
         d.insert("keywords", Value::List(ks));
         d.insert("native", Value::Bool(f.native));
         d.insert("official", Value::Bool(f.official));
+        d.insert("downloads", Value::Int(Int::from(f.downloads)));
+        d.insert("bin", Value::Bool(f.bin));
+        d.insert("library", Value::Bool(f.library));
         list.push(Value::Struct { name: "Package", fields: d });
     }
-    nabion_resp(200, "Search", [("query", Value::Str(q)), ("total", num(total)), ("page", num(page)), ("per_page", num(per)), ("packages", Value::List(list))])
+    nabion_resp(200, "Search", [("query", Value::Str(q)), ("fixed", Value::Str(fixed)), ("total", num(total)), ("page", num(page)), ("per_page", num(per)), ("packages", Value::List(list))])
 }
 
 /// How a search answers: `""` the JSON list (no format asked for),
@@ -211,21 +224,36 @@ fn answer(cfg: Cfg, site: Site, r: Request, client: str) throws (ApiError) -> Re
     if ws.len() > MAX_WORDS { throw index::err(400, f"`q` has at most {MAX_WORDS} words"); }
     let nv = f.get("native") ?? "";
     if nv != "" && nv != "0" && nv != "1" { throw index::err(400, "`native` is 1 (native packages too) or 0"); }
+    let fix = f.get("fix") ?? "";
+    if fix != "" && fix != "0" && fix != "1" { throw index::err(400, "`fix` is 1 (when nothing matches, search for the query with its typos corrected) or 0"); }
+    let lib = f.get("library") ?? "";
+    if lib != "" && lib != "0" && lib != "1" { throw index::err(400, "`library` is 1 (the standard library tiers too) or 0"); }
     let page = try number(f, "page", 1usize, MAX_PAGE);
     let per = try number(f, "per_page", MAX_PER_PAGE, MAX_PER_PAGE);
     try limit::check("read:" + client, limit::READS);
     if !fs::exists(site.out + "/.packages.nabion") { throw index::err(503, "the package list is being built; try again in a moment"); }
-    let all = of_rows(rows(site));
+    let rs = counted(rows(site));
+    let all = of_rows(rs, lib == "1");
     if nv == "1" {
         let db = try load_db(cfg) catch e { throw index::err(500, f"data: {e}"); };
         all.extend(try natives(cfg, db));
     }
     let hits = find(all, q);
+    let fixed = "";
+    if hits.is_empty() && fix == "1" {
+        if let c: str = layout::corrected(rs, q) {
+            let again = find(all, c);
+            if !again.is_empty() {
+                hits = again;
+                fixed = c;
+            }
+        }
+    }
     let shown = page_of(hits, page, per);
     if form.is_empty() {
         return Resp { status: 200, headers: ["Content-Type: application/json", "Cache-Control: no-store", f"X-Total-Count: {hits.len()}"], body: to_json(shown), file: "" };
     }
-    let rec = to_record(q, hits.len(), page, per, shown);
+    let rec = to_record(q, hits.len(), page, per, shown, fixed);
     if form == "json" { as_json(rec) } else { rec }
 }
 
@@ -278,9 +306,15 @@ fn matching() {
     assert(second.len() == 5 && second[0].name == "pkg1100", "second page");
     assert(page_of(hits, 3usize, 50usize).len() == 5 && page_of(hits, 9usize, 50usize).is_empty(), "past the end");
     let rec = to_record("zlib", 1usize, 1usize, 20usize, find(all, "zlib"));
-    assert(rec.body == "Search { query: \"zlib\", total: 1, page: 1, per_page: 20, packages: [Package { name: \"zlib\", version: \"1.3.1\", description: \"Compression\", keywords: [\"deflate\"], native: true, official: false }] }\n", rec.body);
+    assert(rec.body == "Search { query: \"zlib\", fixed: \"\", total: 1, page: 1, per_page: 20, packages: [Package { name: \"zlib\", version: \"1.3.1\", description: \"Compression\", keywords: [\"deflate\"], native: true, official: false, downloads: 0, bin: false, library: false }] }\n", rec.body);
     let js = as_json(rec).body;
-    assert(js == "{\"query\":\"zlib\",\"total\":1,\"page\":1,\"per_page\":20,\"packages\":[{\"name\":\"zlib\",\"version\":\"1.3.1\",\"description\":\"Compression\",\"keywords\":[\"deflate\"],\"native\":true,\"official\":false}]}\n", js);
+    assert(js == "{\"query\":\"zlib\",\"fixed\":\"\",\"total\":1,\"page\":1,\"per_page\":20,\"packages\":[{\"name\":\"zlib\",\"version\":\"1.3.1\",\"description\":\"Compression\",\"keywords\":[\"deflate\"],\"native\":true,\"official\":false,\"downloads\":0,\"bin\":false,\"library\":false}]}\n", js);
+    // Downloads break ties after the official mark: the more downloaded first.
+    let dl = |n: str, d: i64| Found { name: n, version: "1.0.0", description: "", keywords: List::new(), downloads: d };
+    let tied = [dl("numa", 3i64), dl("numb", 7i64), dl("numc", 7i64), Found { name: "numd", version: "1.0.0", description: "", keywords: List::new(), official: true }];
+    let order: List<str> = List::new();
+    for f in find(tied, "nu") { order.push(f.name); }
+    assert(order.join(" ") == "numd numb numc numa", order.join(" "));
 }
 
 #[test]
@@ -288,4 +322,6 @@ fn rows_listed() {
     let row = |n: str, yanked: bool, library: bool| Row { name: n, version: "1.0.0", desc: "d", keywords: ["k"], yanked: yanked, time: 0i64, date: "", library: library };
     let fs = of_rows([row("a", false, false), row("b", true, false), row("core", false, true)]);
     assert(fs.len() == 1 && fs[0].name == "a" && fs[0].description == "d" && fs[0].keywords[0] == "k" && !fs[0].native && !fs[0].official, "rows");
+    let with_lib = of_rows([row("a", false, false), row("core", false, true)], true);
+    assert(with_lib.len() == 2 && with_lib[1].library && with_lib[1].version == "", "library tiers asked for");
 }

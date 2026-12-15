@@ -54,7 +54,7 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/search?q=<words>`
 
-名稱、描述或關鍵字中包含 `q` 的每個詞（以空格分隔）的套件，與 `nabi search` 列出的相同：不區分大小寫，`-` 與 `_` 視為相同。排序與網站的搜尋相同：名稱與整個查詢相同的套件，接著是名稱以查詢開頭的套件、名稱包含查詢的套件、以查詢為關鍵字的套件，最後是其餘的套件；符合程度相同時官方套件在前，然後依名稱排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方套件（或只保留其餘的套件），與網站相同。加上 `native=1` 會一併列出原生套件（預設的 `native=0` 不列出）。所有版本都已撤回的套件不列出。
+名稱、描述或關鍵字中包含 `q` 的每個詞（以空格分隔）的套件，與 `nabi search` 列出的相同：不區分大小寫，`-` 與 `_` 視為相同。排序與網站的搜尋相同：名稱與整個查詢相同的套件，接著是名稱以查詢開頭的套件、名稱包含查詢的套件、以查詢為關鍵字的套件，最後是其餘的套件；符合程度相同時官方套件在前，接著是下載量（所有版本、全部期間）較多的，然後依名稱排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方套件（或只保留其餘的套件），與網站相同。加上 `native=1` 會一併列出原生套件（預設的 `native=0` 不列出）。所有版本都已撤回的套件不列出。
 
 結果分頁回傳：`per_page`（1 到 100，預設 100）和 `page`（從 1 開始，預設 1）。超出末尾的頁為空。
 
@@ -77,17 +77,17 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 [{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-帶上 `format`，或指定 JSON 或 NABION 的 `Accept`（見格式）時，回應改為一筆記錄：`Search { query, total, page, per_page, packages }`，`total` 為全部結果的數量，`packages` 中每一項都有上表的欄位。
+帶上 `format`，或指定 JSON 或 NABION 的 `Accept`（見格式）時，回應改為一筆記錄：`Search { query, fixed, total, page, per_page, packages }`，`total` 為全部結果的數量，`packages` 中每一項都有上表的欄位，以及 `downloads`（至今所有版本的下載量）、`bin`（是否有執行檔）與 `library`（是否為標準函式庫層級）。另有兩個參數，供網站的搜尋框使用：`fix=1` 在沒有結果符合 `q` 時，把各處都找不到的詞換成最接近的名稱、名稱的一部分或關鍵字再搜尋（同網站的「以下是 .. 的結果」），`fixed` 給出該查詢（結果屬於 `q` 時為 `""`）；`library=1` 一併列出標準函式庫層級（`std`、`core`、`bare`，`version` 為 `""`）。
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
 ```
 
 ```json
-{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+{"query":"json","fixed":"","total":31,"page":2,"per_page":20,"packages":[..]}
 ```
 
-`q` 缺少或為空、長於 256 位元組或多於 16 個詞，`native` 不是 `0` 或 `1`，或 `page`、`per_page` 超出範圍時，回應 400 與 `{"message": ".."}`（要求 NABION 時為 `Error { message: ".." }`）；登錄庫建立套件清單期間回應 503。搜尋計入讀取的速率限制。
+`q` 缺少或為空、長於 256 位元組或多於 16 個詞，`native`、`fix` 或 `library` 不是 `0` 或 `1`，或 `page`、`per_page` 超出範圍時，回應 400 與 `{"message": ".."}`（要求 NABION 時為 `Error { message: ".." }`）；登錄庫建立套件清單期間回應 503。搜尋計入讀取的速率限制。
 
 ## README
 

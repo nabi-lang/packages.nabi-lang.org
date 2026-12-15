@@ -593,11 +593,28 @@ req GET '/api/v1/search?q=geom&per_page=1&page=2'
 [ "$(names_of)" = "sub " ] || fail "search page: $(cat "$T/b")"
 [ "$(header x-total-count)" = 2 ] || fail "search page total: $(header x-total-count)"
 req GET '/api/v1/search?q=geom&per_page=1&format=json'
-[ "$(cat "$T/b")" = '{"query":"geom","total":2,"page":1,"per_page":1,"packages":[{"name":"geom","version":"0.1.2","description":"Shapes","keywords":[],"native":false,"official":false}]}' ] || fail "search json record: $(cat "$T/b")"
+[ "$(cat "$T/b")" = '{"query":"geom","fixed":"","total":2,"page":1,"per_page":1,"packages":[{"name":"geom","version":"0.1.2","description":"Shapes","keywords":[],"native":false,"official":false,"downloads":0,"bin":false,"library":false}]}' ] || fail "search json record: $(cat "$T/b")"
+# The live download counts: sub's archive was fetched above.
+req GET '/api/v1/search?q=sub&format=json'
+expect_body '"name":"sub",[^}]*"downloads":1,' "search downloads"
+# fix=1 (the header's search box): a query that matches nothing is
+# corrected, and the record says to what.
+req GET '/api/v1/search?q=gemo&fix=1&format=json'
+expect_body '^{"query":"gemo","fixed":"geom","total":2,' "corrected search"
+req GET '/api/v1/search?q=gemo&format=json'
+expect_body '^{"query":"gemo","fixed":"","total":0,' "no correction unasked"
+req GET '/api/v1/search?q=gemo&fix=2'
+expect_code 400 "fix flag"
+req GET '/api/v1/search?q=geom&library=yes'
+expect_code 400 "library flag"
+# The list sorts by downloads too.
+req GET '/packages?q=geom&sort=downloads'
+expect_body '<option value="downloads" selected>Most downloaded</option>' "downloads sort"
+[ "$(grep -o 'class="st" href="/packages/[a-z_-]*"' "$T/b" | sed 's/.*packages.//' | tr -d '"' | tr '\n' ' ')" = 'sub geom ' ] || fail "most downloaded first: $(grep -o 'class="st" href="/packages/[a-z_-]*"' "$T/b")"
 req GET '/api/v1/search?q=geom&page=3' -H 'Accept: application/nabion'
 expect_code 200 "search past the end"
 [ "$(header content-type)" = "application/nabion; charset=utf-8" ] || fail "search nabion type: $(header content-type)"
-[ "$(cat "$T/b")" = 'Search { query: "geom", total: 2, page: 3, per_page: 100, packages: [] }' ] || fail "search nabion record: $(cat "$T/b")"
+[ "$(cat "$T/b")" = 'Search { query: "geom", fixed: "", total: 2, page: 3, per_page: 100, packages: [] }' ] || fail "search nabion record: $(cat "$T/b")"
 req GET '/api/v1/search?q=geom&per_page=101'
 expect_code 400 "per_page"
 expect_body '`per_page` is a whole number from 1 to 100' "per_page body"
@@ -1517,7 +1534,7 @@ publish "$(entry linalq 0.2.0)"
 expect_code 200 "publish after the move"
 [ "$(git -C "$T/remote.git" show HEAD:li/na/linalq | grep -c ', official: true }$')" = 1 ] || fail "only the moved version is official"
 auth=("${aauth[@]}")
-for _ in $(seq 100); do grep -q 'class="official"' "$T/site/public/packages/linalq.html" 2>/dev/null && grep -q '"t":"units",.*"o":1' "$T/site/public/search-index.json" 2>/dev/null && break; sleep 0.2; done
+for _ in $(seq 100); do grep -q 'class="official"' "$T/site/public/packages/linalq.html" 2>/dev/null && curl -s "$base/api/v1/search?q=units&format=json" | has '"name":"units",[^}]*"official":true' && break; sleep 0.2; done
 req GET /packages/units
 expect_body '<h1>units</h1><span class="ver">0.1.2</span><span class="official" title="Published from the nabi-lang organization">' "badge on the package page"
 expect_body '</svg>Official</span>' "badge has a word"
@@ -1528,7 +1545,8 @@ grep -q 'alone is enough' "$T/b" && fail "use alone on a third-party package"
 req GET /
 expect_body 'id="official">Official packages</h2>' "official section on the home page"
 expect_body 'href="/packages/units"><span class="nl"><b class="nm">units</b>' "official package on the home page"
-grep -q '"t":"units",.*"o":1}' "$T/site/public/search-index.json" || fail "official in the search index"
+req GET "/api/v1/search?q=units&format=json"
+expect_body '"name":"units",[^}]*"official":true' "official in the search"
 req GET "/packages?q=official:yes"
 expect_code 200 "official filter"
 expect_body '<title>Official packages - ' "official filter title"

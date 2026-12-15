@@ -54,7 +54,7 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 `GET /api/v1/search?q=<words>`
 
-名称、描述或关键词中包含 `q` 的每个词（以空格分隔）的包，与 `nabi search` 列出的相同：不区分大小写，`-` 与 `_` 视为相同。排序与网站的搜索相同：名称与整个查询相同的包，然后是名称以查询开头的包、名称包含查询的包、以查询为关键词的包，最后是其余的包；匹配程度相同时官方包在前，然后按名称排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方包（或只保留其余的包），与网站相同。加上 `native=1` 会同时列出原生包（默认的 `native=0` 不列出）。所有版本都已撤回的包不列出。
+名称、描述或关键词中包含 `q` 的每个词（以空格分隔）的包，与 `nabi search` 列出的相同：不区分大小写，`-` 与 `_` 视为相同。排序与网站的搜索相同：名称与整个查询相同的包，然后是名称以查询开头的包、名称包含查询的包、以查询为关键词的包，最后是其余的包；匹配程度相同时官方包在前，然后是下载量（所有版本、全部时间）较多的，然后按名称排序。在 `q` 中加入 `official:yes`（或 `official:no`）只保留官方包（或只保留其余的包），与网站相同。加上 `native=1` 会同时列出原生包（默认的 `native=0` 不列出）。所有版本都已撤回的包不列出。
 
 结果分页返回：`per_page`（1 到 100，默认 100）和 `page`（从 1 开始，默认 1）。超出末尾的页为空。
 
@@ -77,17 +77,17 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 [{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-带上 `format`，或指定 JSON 或 NABION 的 `Accept`（见格式）时，响应改为一条记录：`Search { query, total, page, per_page, packages }`，`total` 为全部结果的数量，`packages` 中每一项都有上表的字段。
+带上 `format`，或指定 JSON 或 NABION 的 `Accept`（见格式）时，响应改为一条记录：`Search { query, fixed, total, page, per_page, packages }`，`total` 为全部结果的数量，`packages` 中每一项都有上表的字段，以及 `downloads`（至今所有版本的下载量）、`bin`（是否有可执行文件）和 `library`（是否为标准库层级）。另有两个参数，供网站的搜索框使用：`fix=1` 在没有结果匹配 `q` 时，把各处都找不到的词替换为最接近的名称、名称的一部分或关键词再搜索（同网站的"以下是 .. 的结果"），`fixed` 给出该查询（结果属于 `q` 时为 `""`）；`library=1` 同时列出标准库层级（`std`、`core`、`bare`，`version` 为 `""`）。
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
 ```
 
 ```json
-{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+{"query":"json","fixed":"","total":31,"page":2,"per_page":20,"packages":[..]}
 ```
 
-`q` 缺失或为空、长于 256 字节或多于 16 个词，`native` 不是 `0` 或 `1`，或 `page`、`per_page` 超出范围时，返回 400 和 `{"message": ".."}`（要求 NABION 时为 `Error { message: ".." }`）；注册表构建包列表期间返回 503。搜索计入读取的速率限制。
+`q` 缺失或为空、长于 256 字节或多于 16 个词，`native`、`fix` 或 `library` 不是 `0` 或 `1`，或 `page`、`per_page` 超出范围时，返回 400 和 `{"message": ".."}`（要求 NABION 时为 `Error { message: ".." }`）；注册表构建包列表期间返回 503。搜索计入读取的速率限制。
 
 ## README
 
