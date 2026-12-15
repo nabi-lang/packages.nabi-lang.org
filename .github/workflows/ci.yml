@@ -37,6 +37,14 @@ jobs:
         with: { repository: nabi-lang/markdown, path: markdown, persist-credentials: false }
       - uses: actions/checkout@v4
         with: { repository: nabi-lang/nabi-syntax, path: nabi-syntax, persist-credentials: false }
+      # The sandbox docs builds run in (scripts/sandbox.sh); tests/e2e.sh
+      # uses none when bwrap cannot make one here. The runner's AppArmor
+      # refuses unprivileged user namespaces to every program by default.
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          scripts/sandbox.sh --check
       - name: Install the toolchain
         run: |
           curl -fsSL https://nabi.sh | sh

@@ -119,11 +119,11 @@ curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
 
 `GET /api/v1/packages/<name>/<version>/docs`
 
-The docs the registry made of that version when it was published: `PackageDocs { name, version, status, api }`. `status` is `{ state, message }`, `state` being `ok`, `nolib` (no library, so no docs) or `failed` (`message` says why); `api` is the public modules as `nabi doc` lays them out. A 404 when none were made yet. [docs.nabi-lang.org](https://docs.nabi-lang.org/packages) renders them.
+The docs the registry made of that version when it was published: `PackageDocs { name, version, status, by, api }`. `status` is `{ state, message, at }`, `state` being `ok`, `nolib` (no library, so no docs) or `failed` (`message` says why), `at` when they were made (Unix seconds). `by` says what made them: `nabi <version>`, the compiler's `nabi doc` (run in a sandbox, without the network), or `scan`, the source read without compiling it, which the registry falls back on when the compiler cannot build them; `message` then says why (`scanned from the source: nabi doc could not build them: ..`). `api` is the public modules as `nabi doc` lays them out. A 404 when none were made yet. [docs.nabi-lang.org](https://docs.nabi-lang.org/packages) renders them.
 
 `GET /api/v1/docs`
 
-Every package (taken-down ones left out), as a list of `{ name, description, deps, official, versions }`: `deps` names the latest version's normal dependencies, and each version is `{ version, yanked, repository, rev, docs }`, `docs` being its docs' `state`, or `""` when none were made.
+Every package (taken-down ones left out), as a list of `{ name, description, deps, official, versions }`: `deps` names the latest version's normal dependencies, and each version is `{ version, yanked, repository, rev, docs, at, by }`, `docs` being its docs' `state`, or `""` when none were made, and `at` and `by` as above (docs made again, by a newer registry, have a new `at`).
 
 ## Advisories
 

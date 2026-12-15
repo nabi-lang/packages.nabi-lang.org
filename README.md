@@ -88,7 +88,7 @@ Settings live in `.env` (copy `.env.example`; process env wins over the file):
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app |
 | `PACKAGES_ADMINS` | Comma-separated numeric GitHub user ids (the `id` of `https://api.github.com/users/<login>`) that may create publish tokens, add trusted publishers, publish, yank and moderate. A login is refused: logins change hands, ids do not |
 | `PACKAGES_OPEN_PUBLISHING` | `1` lets every account do what the admins do with their own packages; unset (default), other accounts only log in and their tokens authorize nothing |
-| `PACKAGES_DATA` | Directory of `registry.sqlite3` (accounts, sessions, tokens, owners, each version's metadata and publisher; see Data and backups), `downloads.nabion` (download counts), `downloads/<name>.days` (download history), `audit.nabion` (the audit log), `readme/<name>/<version>.md` (READMEs sent with a publish), `docs/<name>/<version>/` (docs made at publish), `archives/` and `sources/` |
+| `PACKAGES_DATA` | Directory of `registry.sqlite3` (accounts, sessions, tokens, owners, each version's metadata and publisher; see Data and backups), `downloads.nabion` (download counts), `downloads/<name>.days` (download history), `audit.nabion` (the audit log), `readme/<name>/<version>.md` (READMEs sent with a publish), `docs/<name>/<version>/` (docs made at publish; `docs/.home`, the docs builds' `NABI_HOME`, and `docs/.work`, a build in progress), `archives/` and `sources/` |
 | `PACKAGES_SQLITE` | Optional path of the SQLite library to load; default `libsqlite3.so.0` (Linux), `/usr/lib/libsqlite3.dylib` (macOS) |
 | `PACKAGES_INDEX` | Index checkout the server commits to and pushes from |
 | `PACKAGES_TRUSTED` | Optional bootstrap file of trusted publishers (see Trusted publishing) |
@@ -100,6 +100,7 @@ Settings live in `.env` (copy `.env.example`; process env wins over the file):
 | `PACKAGES_MAIL_FROM` | The address notices come from, optionally with a name (`Nabi packages <noreply@nabi-lang.org>`); a verified SES identity. Unset: mail is off and each notice is logged instead (see Notices by mail) |
 | `PACKAGES_SES_REGION` | The SES region (`us-east-1`); unset: mail is off |
 | `PACKAGES_IMG_KEY` | The secret (at least 32 characters, `openssl rand -hex 32`) README images are signed with for the image proxy (see README images); the site build reads it from the environment or `.env` too. Unset: READMEs link their images directly |
+| `PACKAGES_DOC_NABI`, `PACKAGES_DOC_WRAP` | The toolchain that makes each version's docs (its own `bin/nabi`, not the `~/.nabi/bin` proxy) and the sandbox it runs under (`scripts/sandbox.sh`; `none` runs it bare, for development only). Set together; unset, docs are scanned (see Docs) |
 | `PACKAGES_IMG_CACHE_MB` | The image proxy's cache under `PACKAGES_DATA/img-cache`, in MiB at most (default 1024) |
 | `GITHUB_API_TOKEN` | Optional GitHub token (no scopes) sent with the repository and owner lookups, for 5000 requests an hour in place of 60 per address |
 | `GITHUB_OAUTH_URL`, `GITHUB_API_URL`, `GITHUB_OIDC_ISSUER` | Default GitHub; tests point them at a fake |
@@ -224,6 +225,7 @@ The files under `PACKAGES_DATA`:
 | `jwks.json` | The OIDC issuer's keys, a cache | not needed |
 | `archives/`, `readme/`, `docs/` | Source archives, READMEs and docs of each version | a plain copy (`rsync`) |
 | `sources/` | Git caches of the package sources | not needed (fetched again) |
+| `docs/.home`, `docs/.work` | The dependencies docs builds fetched, and the builds in progress | not needed |
 | `db.nabion`, `backup/db-*.nabion` | The data before SQLite: read once, by the import, then left as they were | keep until the migration is trusted |
 
 `nabi run -- backup <file>` (or the built program, `packages_nabi_lang_org backup <file>`) copies the live database to a new file with SQLite's online backup API, checks the copy (`PRAGMA quick_check`) and leaves it as one file (no `-wal`); it refuses a file that exists. The data directory is `--data <dir>`, else `PACKAGES_DATA` from the environment or `.env`. A nightly backup, then the rest:
@@ -258,11 +260,22 @@ packages.nabi-lang.org {
 
 ## Docs
 
-A publish makes the version's docs right away: after the index commit, from the source commit the publish just fetched and checked (scanned, never built or run). They are kept in `PACKAGES_DATA/docs/<name>/<version>/` (`status.nabion` and `api.nabion`, the modules as `nabi doc` lays them out) and handed to the docs site, which renders them at `docs.nabi-lang.org/packages/<name>/<version>`, as docs.rs does for crates.io: `GET /api/v1/docs` lists every package's versions with their commit and the state of their docs, and `GET /api/v1/packages/<name>/<version>/docs` is one version's (`PackageDocs { name, version, status, api }`). The package page's Docs tab and the Versions table link there. A site build makes the docs a version lacks (one written with `--index-dir`) and keeps them the same way; without `--data` they go to `<cache>/docs`, and `--demo` scans the fixtures in place.
+A publish makes the version's docs right away: after the index commit, from the source commit the publish just fetched and checked, with the compiler (`nabi doc`) in a sandbox, else scanned. They are kept in `PACKAGES_DATA/docs/<name>/<version>/` (`status.nabion` and `api.nabion`, the modules as `nabi doc` lays them out) and handed to the docs site, which renders them at `docs.nabi-lang.org/packages/<name>/<version>`, as docs.rs does for crates.io: `GET /api/v1/docs` lists every package's versions with their commit and the state of their docs, and `GET /api/v1/packages/<name>/<version>/docs` is one version's (`PackageDocs { name, version, status, api }`). The package page's Docs tab and the Versions table link there. A site build makes the docs a version lacks (one written with `--index-dir`) and keeps them the same way; without `--data` they go to `<cache>/docs`, and `--demo` scans the fixtures in place.
 
 A package with only an executable (`src/main.nabi`, no `src/lib.nabi`) has no docs and no Docs tab: its page shows its README and an install box with `nabi install <name>`; a package with both gets the Docs tab and a third install tab, `nabi install --bin <name>`. Lists and search mark a package with an executable `bin`. Which targets a version has comes from its tree, else from the `has_lib` and `bin_names` it was published with.
 
-The source is untrusted, so it is only scanned (`web::apidoc`), never built or run, in a process of its own (`<program> docs ..`, `src/docs.nabi`) that is killed after 20 s; it reads at most 2000 `.nabi` files and 8 MiB under `src/`, and keeps at most 16 MiB of docs. Docs that cannot be made never fail the publish: the reply carries a `docs: ..` warning, which `nabi publish` prints, and the docs page and the Versions table show the reason. Items a `pub use` re-exports from a private module are shown inline where they are re-exported (`web::apidoc::pages`); re-exports of a public module's items link to it.
+With `PACKAGES_DOC_NABI` and `PACKAGES_DOC_WRAP` set, the compiler makes them (`src/docs.nabi`): the version's tree (at most 256 MiB) goes into a job directory under `PACKAGES_DATA/docs/.work`, its `nabi.nabion` gets the index line's name, version, dependencies (as `Dep::version`, in place of the `Dep::path` the package may build with at home) and features, without dev dependencies, toolchain pins or vendoring, then `nabi deps` fetches the dependencies into `docs/.home` (its `NABI_HOME`; the toolchain's bundled official packages need no fetch), within 30 s, and `nabi doc --sandbox --format nabion` writes the API file (`Api { format_version: 1, .. }`, `src/docs/api.nabi`), within 60 s, which becomes the modules the docs site reads, as the scan has them. A dependency from another registry is not fetched. One build runs at a time in a process; the job is removed after it. A publish waits for its docs, and Cloudflare waits at most 100 s for an answer, hence the short limits.
+
+The source is untrusted. `nabi doc` compiles no C, builds no `plugin: true` dependency and runs nothing it builds; `--sandbox` keeps `include_str!` / `include_bytes!` inside the package, fetches nothing and runs no other toolchain for a pin. The rest is the sandbox's: `scripts/sandbox.sh` (Linux, bubblewrap and prlimit) runs each step seeing only `/usr`, the toolchain and the dependency cache (read-only; the cache writable for `nabi deps`), the job directory, a fresh `/proc` and `/tmp`: not the data, `.env` or the index's key, and no other process. `nabi deps` keeps the network (and `/etc/ssl`, `/etc/resolv.conf`); `nabi doc` has none. Each is capped at 16 GiB of address space, 300 s of CPU and 256 MiB a file; give the service a `MemoryMax=` for real memory. `scripts/sandbox.sh --check` says whether bwrap can make a sandbox here (unprivileged user namespaces; Ubuntu's bubblewrap has the AppArmor profile for it). The server only reads what the step wrote: the API file, at most 32 MiB, parsed as data.
+
+When the compiler cannot build them (the code does not compile, a dependency cannot be fetched, a limit), or no compiler is set up, the source is scanned (`web::apidoc`), never built or run, in a process of its own (`<program> docs ..`) that is killed after 20 s. Scanned docs show what the source declares: signatures as written, without what the compiler resolves; after a failed build their status's `message` says why (`scanned from the source: nabi doc could not build them: nabi doc: error[E0028]: cannot find type ..`), the Versions table marks them **scanned** with the reason in its title, and `by` in the API is `scan`. Docs scanned only because no compiler was set up are made again by the compiler at the next site build once one is; a version's docs are made again too when `docs::GEN` changes. Both read at most 2000 `.nabi` files and 8 MiB under `src/`, and keep at most 16 MiB of docs. Docs that cannot be made at all never fail the publish: the reply carries a `docs: ..` warning, which `nabi publish` prints, and the docs page and the Versions table show the reason. Items a `pub use` re-exports from a private module are shown inline where they are re-exported (as `nabi doc` and `web::apidoc::pages` lay them out); re-exports of a public module's items link to it.
+
+To run it on the server's box: a toolchain unpacked where the service user can read it (`/opt/nabi/<version>`), `apt install bubblewrap`, `scripts/` beside the program, and in `.env`:
+
+```bash
+PACKAGES_DOC_NABI=/opt/nabi/0.2.3/bin/nabi
+PACKAGES_DOC_WRAP=/srv/packages/current/scripts/sandbox.sh
+```
 
 ## Structured data
 
@@ -326,7 +339,9 @@ A name not in the list stops the build and the server (`web::seo::VERIFY`). The 
 | `src/json.nabi`   | The JSON GitHub answers with; NABION values written as JSON for the API |
 | `src/packages.nabi` | Reads the index, semver ordering, dependents, version dates, README and source tree fetching |
 | `src/apidoc.nabi` | Docs tab: public items and `///` docs scanned from a package's sources; the install box's `use` line |
-| `src/docs.nabi`   | Each version's docs: made at publish in a bounded process of its own, kept with the data, their status |
+| `src/docs.nabi`   | Each version's docs: built with `nabi doc` in the sandbox, else scanned in a bounded process of its own; kept with the data, their status |
+| `src/docs/api.nabi` | The API file `nabi doc --format nabion` writes, read into the modules the docs site renders |
+| `scripts/sandbox.sh` | The sandbox a docs build runs in (bubblewrap, prlimit) |
 | `src/layout.nabi` | Page frame (in English, Korean and Chinese), home, package list and search, category and keyword pages, publishing guide, package pages and their tabs (Readme, Docs, Versions, Dependencies, Dependents), structured data |
 | `tests/`         | `e2e.sh` and the fake GitHub it runs (OAuth with PKCE, `/user`, `/user/emails`, `/repos`, an OIDC issuer that signs test tokens, AWS's IMDSv2 and SES SendEmail, and images for the proxy) |
 | `pages/publishing.md` | Publishing guide text |

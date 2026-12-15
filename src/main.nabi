@@ -288,7 +288,7 @@ fn main() throws {
         process::exit(1);
     }
     let data_dir = if demo { "fixtures/data" } else { data_arg };
-    let readmes = packages::Readmes { cache: site.cache, fixed: if demo { "fixtures/readme" } else { "" }, fixed_src: if demo { "fixtures/src" } else { "" }, offline: offline, data: data_dir, img_key: server::build_img_key() };
+    let readmes = packages::Readmes { cache: site.cache, fixed: if demo { "fixtures/readme" } else { "" }, fixed_src: if demo { "fixtures/src" } else { "" }, offline: offline, data: data_dir, img_key: server::build_img_key(), doc: server::build_doc() };
     let data = packages::no_data();
     // Packages the admins took down are left out of the site.
     let removed: Set<str> = Set::new();

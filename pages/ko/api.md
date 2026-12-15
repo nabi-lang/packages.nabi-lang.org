@@ -119,11 +119,11 @@ curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
 
 `GET /api/v1/packages/<name>/<version>/docs`
 
-레지스트리가 그 버전을 공개할 때 만든 문서입니다: `PackageDocs { name, version, status, api }`. `status`는 `{ state, message }`이고, `state`는 `ok`, `nolib`(라이브러리가 없어 문서도 없음), `failed`(`message`가 이유를 말합니다) 가운데 하나입니다. `api`는 `nabi doc`이 배치하는 대로의 공개 모듈입니다. 아직 만든 문서가 없으면 404입니다. [docs.nabi-lang.org](https://docs.nabi-lang.org/ko/packages)가 이것을 보여 줍니다.
+레지스트리가 그 버전을 공개할 때 만든 문서입니다: `PackageDocs { name, version, status, by, api }`. `status`는 `{ state, message, at }`이고, `state`는 `ok`, `nolib`(라이브러리가 없어 문서도 없음), `failed`(`message`가 이유를 말합니다) 가운데 하나이며, `at`은 문서를 만든 때(유닉스 초)입니다. `by`는 무엇이 만들었는지 말합니다. `nabi <버전>`은 컴파일러의 `nabi doc`(샌드박스 안에서 네트워크 없이 실행)이고, `scan`은 컴파일하지 않고 소스를 읽은 것으로, 컴파일러가 문서를 만들지 못할 때 레지스트리가 대신 씁니다. 그때 `message`가 이유를 말합니다(`scanned from the source: nabi doc could not build them: ..`). `api`는 `nabi doc`이 배치하는 대로의 공개 모듈입니다. 아직 만든 문서가 없으면 404입니다. [docs.nabi-lang.org](https://docs.nabi-lang.org/ko/packages)가 이것을 보여 줍니다.
 
 `GET /api/v1/docs`
 
-모든 패키지(게시 중단된 것은 빠집니다)를 `{ name, description, deps, official, versions }` 목록으로 줍니다. `deps`는 최신 버전의 일반 의존성 이름이고, 각 버전은 `{ version, yanked, repository, rev, docs }`이며, `docs`는 그 문서의 `state`이고 만든 문서가 없으면 `""`입니다.
+모든 패키지(게시 중단된 것은 빠집니다)를 `{ name, description, deps, official, versions }` 목록으로 줍니다. `deps`는 최신 버전의 일반 의존성 이름이고, 각 버전은 `{ version, yanked, repository, rev, docs, at, by }`이며, `docs`는 그 문서의 `state`이고 만든 문서가 없으면 `""`입니다. `at`과 `by`는 위와 같습니다(더 새 레지스트리가 문서를 다시 만들면 `at`이 바뀝니다).
 
 ## 버전 삭제
 

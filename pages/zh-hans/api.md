@@ -119,11 +119,11 @@ curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
 
 `GET /api/v1/packages/<name>/<version>/docs`
 
-注册表在该版本发布时为其生成的文档：`PackageDocs { name, version, status, api }`。`status` 为 `{ state, message }`，`state` 是 `ok`、`nolib`（没有库，因此没有文档）或 `failed`（`message` 说明原因）；`api` 是按 `nabi doc` 的布局排列的公开模块。尚未生成文档时返回 404。[docs.nabi-lang.org](https://docs.nabi-lang.org/zh-hans/packages) 负责渲染这些文档。
+注册表在该版本发布时为其生成的文档：`PackageDocs { name, version, status, by, api }`。`status` 为 `{ state, message, at }`，`state` 是 `ok`、`nolib`（没有库，因此没有文档）或 `failed`（`message` 说明原因），`at` 是生成文档的时间（Unix 秒）。`by` 说明文档由什么生成：`nabi <版本>` 是编译器的 `nabi doc`（在沙箱中、不联网运行），`scan` 是不编译、直接读取源代码，编译器无法生成文档时注册表改用它，此时 `message` 说明原因（`scanned from the source: nabi doc could not build them: ..`）。`api` 是按 `nabi doc` 的布局排列的公开模块。尚未生成文档时返回 404。[docs.nabi-lang.org](https://docs.nabi-lang.org/zh-hans/packages) 负责渲染这些文档。
 
 `GET /api/v1/docs`
 
-所有包（已下架的除外），形式为 `{ name, description, deps, official, versions }` 的列表：`deps` 列出最新版本的普通依赖，每个版本为 `{ version, yanked, repository, rev, docs }`，`docs` 是其文档的 `state`，未生成文档时为 `""`。
+所有包（已下架的除外），形式为 `{ name, description, deps, official, versions }` 的列表：`deps` 列出最新版本的普通依赖，每个版本为 `{ version, yanked, repository, rev, docs, at, by }`，`docs` 是其文档的 `state`，未生成文档时为 `""`；`at` 与 `by` 同上（更新的注册表重新生成文档时，`at` 会改变）。
 
 ## 安全公告
 

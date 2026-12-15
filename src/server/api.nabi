@@ -272,7 +272,9 @@ fn downloads_of(cfg: Cfg, db: Db, name: str) throws (ApiError) -> Resp {
 }
 
 /// One version in `GET /api/v1/docs`: its commit and the state of its
-/// docs (docs::Status: `ok`, `nolib`, `failed`; `""` when none are kept).
+/// docs (docs::Status: `ok`, `nolib`, `failed`; `""` when none are kept),
+/// when they were made (unix seconds; made again, they are new) and by
+/// what (`nabi <toolchain>`, `scan`).
 #[derive(Nabion)]
 pub struct DocsVersion {
     pub version: str;
@@ -280,6 +282,8 @@ pub struct DocsVersion {
     pub repository: str;
     pub rev: str;
     pub docs: str;
+    pub at: i64 = 0i64;
+    pub by: str = "";
 }
 
 #[derive(Nabion)]
@@ -310,8 +314,13 @@ fn docs_index(cfg: Cfg, db: Db) throws (ApiError) -> Resp {
             if line.trim().is_empty() { continue; }
             let (n, v) = try packages::parse_line(line) catch _ { continue; };
             if n != name || removal_of(db, k, v.version) is Removal { continue; }
-            let st = if let d: docs::Docs = docs::stored(store, k, v.version) { d.status.state } else { "" };
-            p.versions.push(DocsVersion { version: v.version, yanked: v.yanked, repository: v.url, rev: v.rev, docs: st });
+            let dv = DocsVersion { version: v.version, yanked: v.yanked, repository: v.url, rev: v.rev, docs: "" };
+            if let d: docs::Docs = docs::stored(store, k, v.version) {
+                dv.docs = d.status.state;
+                dv.at = d.status.at;
+                dv.by = d.status.by;
+            }
+            p.versions.push(dv);
             all.push(v);
         }
         if all.is_empty() { continue; }
@@ -337,9 +346,10 @@ fn docs_of(cfg: Cfg, db: Db, name: str, version: str) throws (ApiError) -> Resp 
     let k = index::key(name);
     try gone(db, k, name, version);
     let d = docs::dir_of(cfg.data + "/docs", k, version);
-    let st = try fs::read_to_str(d + "/status.nabion") catch _ { throw index::err(404, f"{name} {version} has no docs yet"); };
-    let api = if fs::exists(d + "/api.nabion") { try fs::read_to_str(d + "/api.nabion") catch e { throw index::err(500, f"docs: {e}"); } } else { "[]" };
-    let body = f"PackageDocs {{ name: \"{name}\", version: \"{version}\", status: {st.trim()}, api: {api.trim()} }}\n";
+    let text = try fs::read_to_str(d + "/status.nabion") catch _ { throw index::err(404, f"{name} {version} has no docs yet"); };
+    let st: docs::Status = try nabion::from_str(text) catch e { throw index::err(500, f"docs: {e}"); };
+    let api = if st.state == "ok" && fs::exists(d + "/api.nabion") { try fs::read_to_str(d + "/api.nabion") catch e { throw index::err(500, f"docs: {e}"); } } else { "[]" };
+    let body = f"PackageDocs {{ name: \"{name}\", version: \"{version}\", status: {docs::public(st)}, by: {try! nabion::to_str(st.by)}, api: {api.trim()} }}\n";
     // A version's docs change only when the scan's generation does.
     Resp { status: 200, headers: ["Content-Type: application/nabion; charset=utf-8", "Cache-Control: public, max-age=3600"], body: body, file: "" }
 }
@@ -674,7 +684,7 @@ fn publish(cfg: Cfg, db: Db, auth: Auth, body: str) throws (ApiError) -> Resp {
     // Docs, from the source just checked, outside every lock: a failure
     // is a warning and a status on the page, never a refused publish.
     if !e.native {
-        let st = docs::make(cfg.data + "/docs", index::key(e.name), e.version, src, rev, e.name.replace("-", "_"));
+        let st = docs::make(cfg.doc, cfg.data + "/docs", index::key(e.name), e.version, src, rev, e.name.replace("-", "_"), e.line);
         if st.state == "failed" { warnings.push(Value::Str(f"docs: {st.message}; {e.name} {e.version} is published, and its docs page says why")); }
     }
     STALE.store(1);

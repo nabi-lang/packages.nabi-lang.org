@@ -67,6 +67,8 @@ pub struct Version {
     pub date: str = "";
     /// Its line has `official: true`.
     pub official: bool = false;
+    /// The index line itself.
+    pub line: str = "";
     /// Its archive's downloads, all and in the last downloads::RECENT
     /// days; -1: not counted (a build without the server's data).
     pub downloads: i64 = -1i64;
@@ -218,6 +220,8 @@ pub struct Readmes {
     /// PACKAGES_IMG_KEY: README images go through the image proxy
     /// (server::img); `""`: linked directly.
     pub img_key: str = "";
+    /// How docs are made when a version has none (docs::Builder).
+    pub doc: docs::Builder = docs::Builder {};
 }
 
 /// Where the docs of each version are kept.
@@ -460,7 +464,7 @@ pub fn parse_line(line: str) throws (LineError) -> (str, Version) {
             features.push((fname, on));
         }
     }
-    (name, Version { version: version, deps: deps, url: url, rev: rev, path: path, tree: get_str(f, "tree") ?? "", yanked: yanked, nabi_version: get_str(f, "nabi_version") ?? "", links: get_str(f, "links") ?? "", features: features, official: official })
+    (name, Version { version: version, deps: deps, url: url, rev: rev, path: path, tree: get_str(f, "tree") ?? "", yanked: yanked, nabi_version: get_str(f, "nabi_version") ?? "", links: get_str(f, "links") ?? "", features: features, official: official, line: line })
 }
 
 /// `git args..`; its stdout, or none when it fails or cannot start.
@@ -836,7 +840,7 @@ fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rde
     let krate = k.replace("-", "_");
     // Kept since its publish (or an earlier build); fixtures are scanned
     // in place.
-    let kept: docs::Docs | none = if r.fixed.is_empty() { docs::stored(docs_store(r), key_of(k), v.version) } else { none };
+    let kept: docs::Docs | none = if r.fixed.is_empty() { docs::stored(docs_store(r), key_of(k), v.version, r.doc) } else { none };
     let status: Status | none = none;
     // As published, until the tree says otherwise.
     let has_lib = v.meta.has_lib ?? true;
@@ -854,7 +858,7 @@ fn shown(r: Readmes, k: str, file: str, versions: List<Version>, v: Version, rde
             api = apidoc::collect(krate, |p| tree_read(tr, p));
             status = Status { state: if api.is_empty() { "nolib" } else { "ok" } };
         } else if kept is none {
-            status = docs::make(docs_store(r), key_of(k), v.version, tr.db, tr.rev, krate);
+            status = docs::make(r.doc, docs_store(r), key_of(k), v.version, tr.db, tr.rev, krate, v.line);
             kept = docs::stored(docs_store(r), key_of(k), v.version);
         }
     }

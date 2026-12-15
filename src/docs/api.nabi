@@ -1,0 +1,112 @@
+// The API file `nabi doc --format nabion` writes (format_version 1):
+// the package's public modules as its pages show them, items a `pub use`
+// brings in from a private module inline under the name they get there.
+// It is turned into web::apidoc's modules, the form the registry keeps
+// and the docs site renders, so docs made by the compiler and docs made
+// by the scan read the same.
+
+use std::nabion;
+use std::nabion::Value;
+use web::apidoc;
+use web::apidoc::Member;
+
+/// The layout this registry reads; a file of another is refused.
+pub const FORMAT: i64 = 1i64;
+
+#[derive(Nabion)]
+pub struct Use {
+    pub path: str;
+    pub name: str;
+}
+
+#[derive(Nabion)]
+pub struct Item {
+    pub kind: str;
+    pub name: str;
+    pub sig: str;
+    pub doc: str;
+    pub line: usize = 0usize;
+    pub file: str = "";
+    /// Where an item shown inline is declared (`k::buffer::Shown`).
+    pub origin: str = "";
+    pub members: List<Member> = List::new();
+    pub traits: List<str> = List::new();
+    /// Of a `use`: the absolute paths of what it names.
+    pub uses: List<Use> = List::new();
+    pub skip: List<str> = List::new();
+}
+
+#[derive(Nabion)]
+pub struct Module {
+    pub path: str;
+    pub file: str;
+    pub doc: str;
+    pub items: List<Item>;
+    pub impls: List<Item> = List::new();
+    pub children: List<str> = List::new();
+}
+
+#[derive(Nabion)]
+pub struct Api {
+    pub format_version: i64;
+    pub package: str;
+    pub version: str = "";
+    /// The nabi that wrote it.
+    pub toolchain: str = "";
+    pub modules: List<Module>;
+}
+
+fn item(x: Item) -> apidoc::Item { apidoc::Item { kind: x.kind, name: x.name, sig: x.sig, doc: x.doc, members: x.members, traits: x.traits, line: x.line, file: x.file, skip: x.skip } }
+
+/// The API file `text`, its format checked; throws a sentence saying
+/// what is wrong.
+pub fn parse(text: str) throws (ValueError) -> Api {
+    let v = try nabion::parse(text) catch e { throw ValueError::new(f"cannot read the API file: {e}"); };
+    let found: Dict<str, Value> | none = none;
+    if let Value::Struct { name: n, fields } = v {
+        if (n ?? "") == "Api" { found = fields; }
+    }
+    let fields = found ?? { throw ValueError::new("the API file is not an `Api { .. }`"); };
+    let fv = if let Value::Int(n) = fields.get("format_version") ?? Value::None { f"{n}" } else { "none" };
+    if fv != f"{FORMAT}" { throw ValueError::new(f"the API file has format_version {fv}; this registry reads {FORMAT}"); }
+    try nabion::from_value::<Api>(v) catch e { throw ValueError::new(f"cannot read the API file: {e}"); }
+}
+
+/// `api`'s modules as web::apidoc has them: the pages' modules, every
+/// one public.
+pub fn modules(api: Api) -> List<apidoc::Module> {
+    let out: List<apidoc::Module> = List::new();
+    for m in api.modules {
+        let items: List<apidoc::Item> = List::new();
+        for x in m.items { items.push(item(x)); }
+        let impls: List<apidoc::Item> = List::new();
+        for x in m.impls { impls.push(item(x)); }
+        out.push(apidoc::Module { path: m.path, out: "", doc: m.doc, items: items, impls: impls, children: m.children, file: m.file });
+    }
+    out
+}
+
+#[cfg(test)]
+fn refusal(text: str) -> str {
+    try { _ = parse(text); } catch e { return f"{e}"; };
+    ""
+}
+
+#[test]
+fn reads() {
+    let text = "Api {\n    format_version: 1,\n    package: \"k\",\n    version: \"0.3.1\",\n    toolchain: \"0.2.3\",\n    modules: [\n        Module {\n            path: \"k\",\n            file: \"src/lib.nabi\",\n            doc: \"Shapes.\",\n            items: [\n                Item { kind: \"use\", name: \"pkg::open::Shown\", sig: \"pub use pkg::open::Shown\", doc: \"\", line: 9, file: \"\", origin: \"\", members: [], traits: [], uses: [Use { path: \"k::open::Shown\", name: \"Shown\" }], skip: [] },\n                Item { kind: \"struct\", name: \"Lines\", sig: \"pub struct Lines<T>\", doc: \"Writes lines.\", line: 15, file: \"src/buffer.nabi\", origin: \"k::buffer::LineWriter\", members: [Member { name: \"new\", sig: \"pub fn new() -> Lines<T>\", doc: \"New.\", line: 16, file: \"\" }], traits: [\"impl Write for Lines<T>\"], uses: [], skip: [] },\n            ],\n            impls: [Item { kind: \"impl\", name: \"i8\", sig: \"impl i8\", doc: \"\", line: 0, file: \"src/ints.nabi\", origin: \"\", members: [], traits: [], uses: [], skip: [] }],\n            children: [\"open\"],\n        },\n        Module { path: \"k::open\", file: \"src/open.nabi\", doc: \"\", items: [], impls: [], children: [], later: true },\n    ],\n}\n";
+    let api = try! parse(text);
+    assert(api.toolchain == "0.2.3" && api.modules.len() == 2, "api");
+    let ms = modules(api);
+    assert(ms[0].path == "k" && ms[0].file == "src/lib.nabi" && ms[0].public && ms[0].children[0] == "open", "module");
+    let lines = ms[0].items[1];
+    assert(lines.name == "Lines" && lines.file == "src/buffer.nabi" && lines.line == 15usize && lines.members[0].name == "new" && lines.traits.len() == 1, "inline item");
+    assert(ms[0].items[0].kind == "use" && ms[0].items[0].sig == "pub use pkg::open::Shown", "use");
+    assert(ms[0].impls[0].name == "i8", "impls");
+    // Kept as the scan keeps them: read back the same.
+    let again: List<apidoc::Module> = try! nabion::from_str(try! nabion::to_str(ms));
+    assert(again[0].items[1].members[0].doc == "New.", "round trip");
+    assert(refusal(text.replace("format_version: 1", "format_version: 2")).contains("format_version 2; this registry reads 1"), "format");
+    assert(refusal("Other { format_version: 1 }").contains("not an `Api"), "name");
+    assert(refusal("Api {").contains("cannot read"), "syntax");
+}

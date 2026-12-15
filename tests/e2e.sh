@@ -68,6 +68,18 @@ while True: held.append(s.accept()[0])' "$slow_port" &
     pids+=($!)
 fi
 
+# Docs are made by the toolchain under test (its own bin/nabi, not the
+# proxy), in the sandbox where bwrap can make one, else with none.
+doc_nabi=${PACKAGES_E2E_DOC_NABI:-}
+if [ -z "$doc_nabi" ]; then
+    v=$(cd "$T" && nabi --version | sed -n 's/^nabi \([^ ]*\).*/\1/p')
+    for f in "${NABI_HOME:-$HOME/.nabi}"/toolchains/"$v"-*/bin/nabi; do [ -x "$f" ] && doc_nabi=$f; done
+fi
+[ -n "$doc_nabi" ] || fail "no toolchain nabi to make docs with; set PACKAGES_E2E_DOC_NABI to a toolchain's bin/nabi"
+doc_wrap=none
+if [ "$(uname -s)" = Linux ] && "$repo/scripts/sandbox.sh" --check 2>/dev/null; then doc_wrap="$repo/scripts/sandbox.sh"; fi
+echo "docs: $doc_nabi, sandbox: $doc_wrap"
+
 # Settings that change between restarts.
 extra_env=(PACKAGES_REQUIRE_2FA=1)
 # The image proxy's key, and img.invalid pointed at the fake (curl's own
@@ -97,6 +109,8 @@ start_server() {
         PACKAGES_SES_REGION=us-east-1 \
         PACKAGES_SES_URL="http://127.0.0.1:$gh_port" \
         AWS_EC2_METADATA_SERVICE_ENDPOINT="http://127.0.0.1:$gh_port" \
+        PACKAGES_DOC_NABI="$doc_nabi" \
+        PACKAGES_DOC_WRAP="$doc_wrap" \
         "${extra_env[@]}" \
         GIT_CONFIG_COUNT=2 \
         GIT_CONFIG_KEY_0="url.file://$T/src/.insteadOf" \
@@ -635,10 +649,11 @@ expect_code 405 "search method"
 ok "search"
 ok "publish"
 
-# Docs: `nabi publish` against this server makes the version's docs from
-# its source (scanned, never built), kept in the data and handed to the
-# docs site by the API (GET /api/v1/docs, /api/v1/packages/<n>/<v>/docs),
-# which renders them at docs.nabi-lang.org/packages/<name>/<version>.
+# Docs: `nabi publish` against this server makes the version's docs with
+# `nabi doc --sandbox` (the source scanned when that fails), kept in the
+# data and handed to the docs site by the API (GET /api/v1/docs,
+# /api/v1/packages/<n>/<v>/docs), which renders them at
+# docs.nabi-lang.org/packages/<name>/<version>.
 git clone -q "$T/remote.git" "$T/index2" 2>/dev/null
 echo "Config { api: \"$base\" }" > "$T/index2/config.nabion"
 git -C "$T/index2" add config.nabion
@@ -695,10 +710,15 @@ nabi_client publish --registry "file://$T/remote.git" >"$T/client.log" 2>&1 || f
 grep -q "Published shapes 0.2.0" "$T/client.log" || fail "nabi publish output: $(cat "$T/client.log")"
 grep -q "docs:" "$T/client.log" && fail "docs warning on a good publish: $(cat "$T/client.log")"
 grep -q 'Status { state: "ok"' "$T/data/docs/shapes/0.2.0/status.nabion" || fail "docs status: $(cat "$T/data/docs/shapes/0.2.0/status.nabion")"
+grep -q 'by: "nabi [0-9]' "$T/data/docs/shapes/0.2.0/status.nabion" || fail "docs by the compiler: $(cat "$T/data/docs/shapes/0.2.0/status.nabion")"
 grep -q 'Circle' "$T/data/docs/shapes/0.2.0/api.nabion" || fail "docs kept"
+[ -z "$(ls -A "$T/data/docs/.work" 2>/dev/null)" ] || fail "docs build left its job: $(ls -A "$T/data/docs/.work")"
 req GET /api/v1/packages/shapes/0.2.0/docs
 expect_code 200 "version docs"
-expect_body 'PackageDocs { name: "shapes", version: "0.2.0", status: Status { state: "ok"' "docs status"
+expect_body 'PackageDocs { name: "shapes", version: "0.2.0", status: Status { state: "ok", message: "", at: [0-9]*, gen: [0-9]* }, by: "nabi [0-9]' "docs status"
+# The compiler's member docs and signatures.
+expect_body 'doc: "The circle of radius `r`."' "member doc"
+expect_body 'sig: "pub fn area_of(c: Circle) -> f64"' "renamed signature"
 # Inline: the private module's items as the root's own, renamed, with
 # their members; the public module's item stays a re-export.
 expect_body 'path: "shapes",' "root module"
@@ -711,7 +731,9 @@ req GET /api/v1/docs
 expect_code 200 "docs index"
 expect_body 'name: "shapes",' "docs index entry"
 expect_body 'description: "Shapes",' "docs index description"
-expect_body 'docs: "ok"' "docs index version"
+expect_body 'docs: "ok",' "docs index version"
+expect_body 'at: [1-9][0-9]*,' "docs index time"
+expect_body 'by: "nabi [0-9]' "docs index maker"
 req GET /docs/shapes/0.2.0
 expect_code 404 "no docs pages on the registry"
 for _ in $(seq 100); do grep -q '0.2.0' "$T/site/public/packages/shapes.html" 2>/dev/null && break; sleep 0.1; done
@@ -733,6 +755,22 @@ expect_body 'message: "src/ has' "failed docs reason"
 for _ in $(seq 100); do grep -q 'shapes/0.2.1" class="tag"' "$T/site/public/packages/shapes/versions.html" 2>/dev/null && break; sleep 0.1; done
 req GET /packages/shapes/versions
 expect_body '/packages/shapes/0.2.1" class="tag" title="src/ has' "failed docs in the versions table"
+# Code that does not compile: the scan makes them, and says why.
+cp "$T/lib.keep" "$T/src/shapes/src/lib.nabi"
+printf '\n/// Broken.\npub fn broken() -> Nowhere { Nowhere {} }\n' >> "$T/src/shapes/src/lib.nabi"
+sed -i.bak -e 's/^    version: "0.2.1"/    version: "0.2.2"/' "$T/src/shapes/nabi.nabion" && rm "$T/src/shapes/nabi.nabion.bak"
+git -C "$T/src/shapes" -c user.name=t -c user.email=t@t commit -q -am broken
+nabi_client publish --registry "file://$T/remote.git" >"$T/client.log" 2>&1 || fail "nabi publish of a broken package: $(cat "$T/client.log")"
+grep -q "docs:" "$T/client.log" && fail "docs warning on scanned docs: $(cat "$T/client.log")"
+req GET /api/v1/packages/shapes/0.2.2/docs
+expect_code 200 "scanned docs"
+expect_body 'state: "ok",' "scanned docs state"
+expect_body 'message: "scanned from the source: nabi doc could not build them: nabi doc: error\[E0028\]: cannot find type `Nowhere` in this scope (src/lib.nabi:11:20)"' "scanned docs reason"
+expect_body 'by: "scan"' "scanned"
+expect_body 'name: "broken"' "scanned item"
+for _ in $(seq 100); do grep -q 'shapes/0.2.2" title=' "$T/site/public/packages/shapes/versions.html" 2>/dev/null && break; sleep 0.1; done
+req GET /packages/shapes/versions
+expect_body '/packages/shapes/0.2.2" title="scanned from the source: nabi doc could not build them: nabi doc: [^"]*">docs</a> <span class="muted">scanned</span>' "scanned docs in the versions table"
 ok "docs"
 
 req POST /api/v1/yank "${auth[@]}" --data-binary 'Yank { name: "geom", version: "0.1.0", message: "wrong areas" }'
