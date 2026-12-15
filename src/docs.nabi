@@ -5,22 +5,36 @@
 // before docs were kept, or with `nabi publish --index-dir`) gets them
 // at the next site build.
 //
-// The source is untrusted. It is only read and scanned, never built or
-// run, and a process of its own does it (this program's `docs`
-// command): a scan that runs longer than SCAN_MS is killed, one that
-// crashes takes only itself down. The scan reads at most MAX_FILES
-// `.nabi` files under src/, MAX_BYTES in all, and keeps at most
-// MAX_OUT bytes of docs.
+// With a toolchain to build them (Builder), the compiler makes them:
+// `nabi doc --sandbox --format nabion` on the version's tree, under a
+// sandbox command (scripts/doc-sandbox.sh), its dependencies fetched
+// first by `nabi deps` in the same sandbox with the network. `nabi doc`
+// compiles no C, builds no plugin, runs nothing it builds, and with
+// --sandbox reads no file outside the package and fetches nothing; the
+// sandbox keeps the rest of the machine out of reach. When the build
+// fails (the code does not compile, a dependency cannot be fetched, a
+// limit is hit) the source is scanned instead and the status says why.
+//
+// The scan only reads the source, never builds or runs it, in a process
+// of its own (this program's `docs` command): a scan that runs longer
+// than SCAN_MS is killed, one that crashes takes only itself down. Both
+// read at most MAX_FILES `.nabi` files under src/, MAX_BYTES in all, and
+// keep at most MAX_OUT bytes of docs.
 //
 //   <store>/<key>/<version>/status.nabion   Status
 //   <store>/<key>/<version>/api.nabion      List<web::apidoc::Module>
+//   <store>/.work/<job>/                    a build, removed after it
+//   <store>/.home/                          NABI_HOME of the builds
+
+pub mod api;
 
 use pkg::packages;
 use std::env;
 use std::fs;
 use std::nabion;
+use std::nabion::Value;
 use std::process;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Signal, Stdio};
 use std::thread;
 use std::time::SystemTime;
 use web::apidoc::Module;
@@ -31,7 +45,28 @@ pub const GEN: i64 = 1i64;
 pub const MAX_FILES: usize = 2000usize;
 pub const MAX_BYTES: i64 = 8388608i64;
 pub const MAX_OUT: usize = 16777216usize;
+/// The most a tree may hold, all its files, to be built.
+pub const MAX_TREE: i64 = 268435456i64;
 pub const SCAN_MS: i64 = 20000i64;
+/// How long `nabi deps` and `nabi doc` may take, each: a publish waits
+/// for its docs, and Cloudflare gives up on an answer after 100 s.
+pub const FETCH_MS: i64 = 30000i64;
+pub const BUILD_MS: i64 = 60000i64;
+
+/// The compiler docs are made with: PACKAGES_DOC_NABI, a toolchain's own
+/// `bin/nabi` (not the ~/.nabi/bin proxy), and PACKAGES_DOC_WRAP, the
+/// sandbox it runs under: `<wrap> net|offline <nabi> <args..>` in the
+/// package's directory, NABI_HOME in the environment. `none` runs it
+/// with no sandbox, for development only. Either unset: docs are
+/// scanned.
+pub struct Builder {
+    pub nabi: str = "";
+    pub wrap: str = "";
+}
+
+impl Builder {
+    pub fn on(self) -> bool { !self.nabi.is_empty() && !self.wrap.is_empty() }
+}
 
 #[derive(Nabion)]
 pub struct Status {
@@ -42,6 +77,19 @@ pub struct Status {
     /// When the docs were made, unix seconds.
     pub at: i64 = 0i64;
     pub gen: i64 = 0i64;
+    /// What made them: `nabi <toolchain>`, or `scan`. With `scan` and a
+    /// `message`, the message says why the compiler could not.
+    pub by: str = "scan";
+}
+
+/// What the docs site reads of a status: the fields before `by`.
+pub fn public(st: Status) -> str {
+    let f: Dict<str, Value> = Dict::new();
+    f.insert("state", Value::Str(st.state));
+    f.insert("message", Value::Str(st.message));
+    f.insert("at", Value::Int(Int::from(st.at)));
+    f.insert("gen", Value::Int(Int::from(st.gen)));
+    try! nabion::to_str(Value::Struct { name: "Status", fields: f })
 }
 
 pub struct Docs {
@@ -72,12 +120,14 @@ pub fn dir_of(store: str, key: str, version: str) -> str { f"{store}/{key}/{vers
 fn failed(msg: str) -> Status { Status { state: "failed", message: msg, at: now(), gen: GEN } }
 
 /// The docs kept for `key` `version` in `store`; none when there are
-/// none of this generation.
-pub fn stored(store: str, key: str, version: str) -> Docs | none {
+/// none of this generation, or when they were scanned only because no
+/// compiler was set up and `b` has one now.
+pub fn stored(store: str, key: str, version: str, b: Builder = Builder {}) -> Docs | none {
     let d = dir_of(store, key, version);
     let text = try fs::read_to_str(d + "/status.nabion") catch _ { return none; };
     let st: Status = try nabion::from_str(text) catch _ { return none; };
     if st.gen != GEN { return none; }
+    if b.on() && st.by == "scan" && st.state == "ok" && st.message.is_empty() { return none; }
     if st.state != "ok" { return Docs { status: st, api: List::new() }; }
     let api_text = try fs::read_to_str(d + "/api.nabion") catch _ { return none; };
     let api: List<Module> = try nabion::from_str(api_text) catch _ { return none; };
@@ -108,38 +158,266 @@ pub fn fail(store: str, key: str, version: str, msg: str) -> Status {
     save(d, failed(msg))
 }
 
-/// Make and keep the docs of `key` `version` from commit `rev` of the
-/// bare repository `db`; `krate` is the name code spells (`nabi_syntax`).
-/// The scan runs in a process of its own, killed after SCAN_MS. Never
-/// throws: what went wrong is the status.
-pub fn make(store: str, key: str, version: str, db: str, rev: str, krate: str) -> Status {
+/// Make and keep the docs of `key` `version` from `rev` (its commit, or
+/// the tree of its directory) of the bare repository `db`; `krate` is
+/// the name code spells (`nabi_syntax`), `line` the version's index
+/// line. With `b` set up the compiler makes them, else (or when it
+/// cannot) the scan, in a process of its own killed after SCAN_MS.
+/// Never throws: what went wrong is the status.
+pub fn make(b: Builder, store: str, key: str, version: str, db: str, rev: str, krate: str, line: str) -> Status {
     let d = dir_of(store, key, version);
     try fs::create_dir_all(d) catch e { return failed(f"cannot keep docs: {e}"); };
-    let exe = try env::current_exe() catch e { return save(d, failed(f"cannot start the scan: {e}")); };
+    let why = "";
+    if b.on() {
+        let built: Status | none = try build(b, store, d, db, rev, line) catch e {
+            why = e.msg;
+            none
+        };
+        if let st: Status = built { return save(d, st); }
+        eprintln(f"docs: {key} {version}: nabi doc could not build them: {why}");
+    }
+    let st = scan(d, db, rev, krate);
+    if st.state == "ok" && !why.is_empty() { st.message = f"scanned from the source: nabi doc could not build them: {why}"; }
+    save(d, st)
+}
+
+/// The scan of make(), in a process of its own.
+fn scan(d: str, db: str, rev: str, krate: str) -> Status {
+    let exe = try env::current_exe() catch e { return failed(f"cannot start the scan: {e}"); };
     // One status file per scan: a publish and a site rebuild may scan the
     // same version at once, and must not read or remove each other's.
     let out = f"{d}/scan.{process::id()}-{SCANS.fetch_add(1i64)}.nabion";
     if fs::exists(out) { try fs::remove_file(out) catch _ {}; }
     let child = try Command::new(exe.as_str()).args(["docs", db, rev, krate, d, out]).stdin(Stdio::Null).stdout(Stdio::Null).spawn() catch e {
-        return save(d, failed(f"cannot start the scan: {e}"));
+        return failed(f"cannot start the scan: {e}");
     };
     let t0 = Instant::now();
     loop {
         let done: ExitStatus | none = try child.try_wait() catch _ { none };
         if let es: ExitStatus = done {
-            if !es.success() { return save(d, failed(f"the scan stopped ({es})")); }
-            let text = try fs::read_to_str(out) catch _ { return save(d, failed("the scan wrote no status")); };
+            if !es.success() { return failed(f"the scan stopped ({es})"); }
+            let text = try fs::read_to_str(out) catch _ { return failed("the scan wrote no status"); };
             try fs::remove_file(out) catch _ {};
-            let st: Status = try nabion::from_str(text) catch _ { return save(d, failed("the scan wrote a bad status")); };
-            return save(d, st);
+            let st: Status = try nabion::from_str(text) catch _ { return failed("the scan wrote a bad status"); };
+            return st;
         }
         if t0.elapsed().as_ms() >= SCAN_MS {
             try child.kill() catch _ {};
             try { _ = child.wait(); } catch _ {};
-            return save(d, failed(f"the scan took longer than {SCAN_MS / 1000i64} s"));
+            return failed(f"the scan took longer than {SCAN_MS / 1000i64} s");
         }
         thread::sleep(Duration::ms(10));
     }
+}
+
+/// One compiler build at a time in a process: each may take a few
+/// hundred MiB and every core it is given.
+static BUILDS: Mutex<i32> = Mutex::new(0);
+
+/// The docs of `rev` by the compiler, into `d`: the tree in a job of its
+/// own under `<store>/.work`, its manifest's dependencies taken from the
+/// index line, `nabi deps` with the network, then `nabi doc --sandbox`
+/// without. Throws why it could not.
+fn build(b: Builder, store: str, d: str, db: str, rev: str, line: str) throws (DocsError) -> Status {
+    let files = try sources(db, rev);
+    if !files.contains_key("src/lib.nabi") { return Status { state: "nolib", at: now(), gen: GEN }; }
+    // The steps run in the job: every path they get is absolute.
+    let here = (try env::current_dir() catch e { throw DocsError { msg: f"cannot read the working directory: {e}" }; }).as_str();
+    let abs = |p: str| if p.starts_with("/") { p } else { here + "/" + p };
+    let db = abs(db);
+    let store = abs(store);
+    let home = store + "/.home";
+    let job = f"{store}/.work/{process::id()}-{SCANS.fetch_add(1i64)}";
+    let pkg = job + "/pkg";
+    using g = BUILDS.lock() {
+        try {
+            if fs::exists(job) { fs::remove_dir_all(job); }
+            fs::create_dir_all(pkg);
+            fs::create_dir_all(job + "/tmp");
+            fs::create_dir_all(home);
+        } catch e { throw DocsError { msg: f"cannot make a place to build them: {e}" }; };
+        let st = try built(b, home, job, pkg, db, rev, line) catch e {
+            try fs::remove_dir_all(job) catch _ {};
+            throw e;
+        };
+        try fs::remove_dir_all(job) catch x { eprintln(f"docs: {job}: {x}"); };
+        try put(d + "/api.nabion", st.1) catch e { throw DocsError { msg: f"cannot keep docs: {e}" }; };
+        return st.0;
+    }
+}
+
+fn built(b: Builder, home: str, job: str, pkg: str, db: str, rev: str, line: str) throws (DocsError) -> (Status, str) {
+    // The tree as `git archive` has it: a path under a link cannot be in
+    // a git tree, so nothing is written outside `pkg`.
+    let size = tree_size(db, rev) ?? { throw DocsError { msg: f"cannot read commit {rev}" }; };
+    if size > MAX_TREE { throw DocsError { msg: f"the package's files come to {size} bytes; docs are built for at most {MAX_TREE}" }; }
+    let (ok, msg) = run(["git", "-C", db, "archive", "--format=tar", "-o", job + "/src.tar", rev], List::new(), job, job, FETCH_MS);
+    if !ok { throw DocsError { msg: f"cannot read the source: {msg}" }; }
+    let (unpacked, why) = run(["tar", "-x", "-f", job + "/src.tar", "-C", pkg], List::new(), job, job, FETCH_MS);
+    try fs::remove_file(job + "/src.tar") catch _ {};
+    if !unpacked { throw DocsError { msg: f"cannot unpack the source: {why}" }; }
+    let old = if fs::exists(pkg + "/nabi.nabion") { try fs::read_to_str(pkg + "/nabi.nabion") catch _ { "" } } else { "" };
+    let (manifest, deps) = try manifest_for(old, line);
+    try put(pkg + "/nabi.nabion", manifest) catch e { throw DocsError { msg: f"cannot write the manifest: {e}" }; };
+    if deps {
+        let (fetched, why) = run(step(b, "net", ["deps", "--quiet"]), env_of(home, job), pkg, job, FETCH_MS);
+        if !fetched { throw DocsError { msg: f"nabi deps: {why}" }; }
+    }
+    let (made, why) = run(step(b, "offline", ["doc", "--sandbox", "--format", "nabion", "--quiet"]), env_of(home, job), pkg, job, BUILD_MS);
+    if !made { throw DocsError { msg: f"nabi doc: {why}" }; }
+    let file = api_file(pkg + "/target/doc") ?? { throw DocsError { msg: "nabi doc wrote no API file" }; };
+    let size = try fs::metadata(file) catch e { throw DocsError { msg: f"cannot read the API file: {e}" }; };
+    if size.len() as i64 > MAX_OUT as i64 * 2i64 { throw DocsError { msg: f"the API file has {size.len()} bytes; at most {MAX_OUT * 2usize} are read" }; }
+    let text = try fs::read_to_str(file) catch e { throw DocsError { msg: f"cannot read the API file: {e}" }; };
+    let a = try api::parse(text) catch e { throw DocsError { msg: f"{e}" }; };
+    let tc = a.toolchain;
+    let out = (try! nabion::to_str(api::modules(a))) + "\n";
+    if out.len() > MAX_OUT { throw DocsError { msg: f"the docs come to {out.len()} bytes; at most {MAX_OUT} are kept" }; }
+    (Status { state: "ok", at: now(), gen: GEN, by: f"nabi {tc}" }, out)
+}
+
+/// The command of one step: the toolchain's nabi under the sandbox
+/// command in `mode` (`net`, `offline`), or alone with `none`.
+fn step(b: Builder, mode: str, args: List<str>) -> List<str> {
+    let argv: List<str> = if b.wrap == "none" { [b.nabi] } else { [b.wrap, mode, b.nabi] };
+    argv.extend(args);
+    argv
+}
+
+fn env_of(home: str, job: str) -> List<(str, str)> { [("NABI_HOME", home), ("HOME", job), ("TMPDIR", job + "/tmp"), ("NO_COLOR", "1"), ("NABI_INCREMENTAL", "0"), ("NABI_JOBS", "2")] }
+
+/// The `<name>.api.nabion` `nabi doc` wrote in `dir`.
+fn api_file(dir: str) -> str | none {
+    for e in (try fs::read_dir(dir) catch _ { return none; }).results() {
+        let n = (try e.get() catch _ { continue; }).file_name();
+        if n.ends_with(".api.nabion") { return dir + "/" + n; }
+    }
+    none
+}
+
+/// Run `argv` in `dir` with `env` added to this process's, for at most
+/// `ms`; its output goes to files in `logs`. Whether it succeeded, and
+/// else the end of what it said.
+fn run(argv: List<str>, env: List<(str, str)>, dir: str, logs: str, ms: i64) -> (bool, str) {
+    let n = SCANS.fetch_add(1i64);
+    let out = f"{logs}/.out-{n}";
+    let err = f"{logs}/.err-{n}";
+    let o = try fs::create(out) catch e { return (false, f"{e}"); };
+    let x = try fs::create(err) catch e {
+        try o.close() catch _ {};
+        return (false, f"{e}");
+    };
+    let cmd = Command::new(argv[0]).args(argv[1:]).envs(env).current_dir(dir).stdin(Stdio::Null).stdout(Stdio::File(o)).stderr(Stdio::File(x)).process_group(0).kill_on_drop(true);
+    let res = (false, "");
+    try {
+        let child = cmd.spawn();
+        let t0 = Instant::now();
+        loop {
+            if let st: ExitStatus = child.try_wait() {
+                res = (st.success(), f"{st}");
+                break;
+            }
+            if t0.elapsed().as_ms() > ms {
+                try child.signal_group(Signal::Kill) catch _ {};
+                try child.kill() catch _ {};
+                _ = child.wait();
+                res = (false, f"stopped after {ms / 1000i64} s");
+                break;
+            }
+            thread::sleep(Duration::ms(20));
+        }
+    } catch e { res = (false, f"cannot start {argv[0]}: {e}"); };
+    if !res.0 && !res.1.starts_with("stopped") && !res.1.starts_with("cannot") { res.1 = tail(try fs::read_to_str(err) catch _ { "" }, res.1); }
+    try fs::remove_file(out) catch _ {};
+    try fs::remove_file(err) catch _ {};
+    res
+}
+
+/// What a step said, in one line of at most 600 bytes: its first error
+/// and where (`error[E0028]: cannot find type `X` in this scope
+/// (src/lib.nabi:2:20)`), else its last lines; `dflt` when it said
+/// nothing.
+fn tail(text: str, dflt: str) -> str {
+    let ls: List<str> = List::new();
+    for l in text.lines() {
+        let t = l.trim();
+        if !t.is_empty() { ls.push(t); }
+    }
+    if ls.is_empty() { return dflt; }
+    let t = "";
+    for i in 0..ls.len() {
+        if !ls[i].starts_with("error") || !t.is_empty() { continue; }
+        t = ls[i];
+        if i + 1 < ls.len() && ls[i + 1].starts_with("--> ") { t = t + f" ({ls[i + 1][4:]})"; }
+    }
+    if t.is_empty() {
+        let k = if ls.len() > 4 { ls.len() - 4 } else { 0usize };
+        t = ls[k:].join(" / ");
+    }
+    if t.len() > 600 {
+        let cut = 600usize;
+        while !t.is_char_boundary(cut) { cut -= 1; }
+        t = t[:cut] + "..";
+    }
+    t
+}
+
+/// The manifest a docs build uses, from the package's own (`old`, `""`
+/// when it has none) and its index line: what the index resolves (name,
+/// version, dependencies, features) from the line, the dev dependencies,
+/// toolchain pins, vendoring and lints from elsewhere left out, the rest
+/// as the package has it. A `Dep::path` the package builds with locally
+/// is the line's registry requirement here. Also whether it has
+/// dependencies to fetch.
+pub fn manifest_for(old: str, line: str) throws (DocsError) -> (str, bool) {
+    let lv = try nabion::parse(line) catch e { throw DocsError { msg: f"bad index line: {e}" }; };
+    let lf = if let Value::Struct { name: _, fields } = lv { fields } else { throw DocsError { msg: "bad index line" }; };
+    let f: Dict<str, Value> = Dict::new();
+    if !old.is_empty() {
+        if let Value::Struct { name, fields } = (try? nabion::parse(old)) ?? Value::None {
+            if (name ?? "Package") == "Package" { f = fields; }
+        }
+    }
+    for k in ["toolchain", "nabi_version", "vendor", "dev_deps", "lints_from", "deps", "features"] { f.remove(k); }
+    f.insert("name", lf.get("name") ?? Value::Str(""));
+    f.insert("version", lf.get("version") ?? Value::Str(""));
+    let deps: Dict<Value, Value> = Dict::new();
+    if let Value::List(ds) = lf.get("deps") ?? Value::None {
+        for x in ds {
+            let q = if let Value::Struct { name: _, fields } = x { fields } else { continue; };
+            let kind = if let Value::Str(k) = q.get("kind") ?? Value::None { k } else { "normal" };
+            if kind != "normal" { continue; }
+            let Value::Str(n) = q.get("name") ?? Value::None else { continue; };
+            if let Value::Str(r) = q.get("registry") ?? Value::None {
+                if !r.is_empty() { throw DocsError { msg: f"its dependency `{n}` is from another registry ({r})" }; }
+            }
+            let named: Dict<str, Value> = Dict::new();
+            for k in ["optional", "features", "default_features", "package", "target"] {
+                if let v: Value = q.get(k) { named.insert(k, v); }
+            }
+            deps.insert(Value::Str(n), Value::Variant { path: "Dep::version", args: [q.get("req") ?? Value::Str("*")], named: named });
+        }
+    }
+    let has = !deps.is_empty();
+    f.insert("deps", Value::Dict(deps));
+    if let v: Value = lf.get("features") { f.insert("features", v); }
+    ((try! nabion::to_str(Value::Struct { name: "Package", fields: f })) + "\n", has)
+}
+
+/// The bytes of every file of `rev` in `db`.
+fn tree_size(db: str, rev: str) -> i64 | none {
+    let listing = packages::git(["-C", db, "ls-tree", "-r", "-l", "-z", rev]) ?? { return none; };
+    let total = 0i64;
+    // `<mode> blob <sha> <size>\t<path>`
+    for l in listing.split("\u{0}") {
+        let (head, _) = l.split_once("\t") ?? { continue; };
+        let ws: List<str> = List::new();
+        for w in head.split(" ") {
+            if !w.is_empty() { ws.push(w); }
+        }
+        if ws.len() == 4 && ws[1] == "blob" { total += try ws[3].parse::<i64>() catch _ { 0i64 }; }
+    }
+    total
 }
 
 /// The `.nabi` files under src/ of `rev` in `db` and their sizes, within
@@ -189,4 +467,60 @@ pub fn scan_cmd(db: str, rev: str, krate: str, d: str, out: str) -> i32 {
         return 1;
     };
     0
+}
+
+#[test]
+fn manifests() {
+    let old = "// shapes\nPackage {\n    name: \"stats\",\n    version: \"0.2.0\",\n    toolchain: \"0.2\",\n    nabi_version: \"0.2.0\",\n    description: \"Statistics\",\n    lib: { path: \"src/lib.nabi\" },\n    deps: {\n        \"linalg\": Dep::path(\"../linalg\", version: \"^0.2\"),\n    },\n    dev_deps: { \"t\": Dep::path(\"../t\") },\n    vendor: \"vendor\",\n    features: { \"default\": [\"old\"], \"old\": [] },\n}\n";
+    let line = "Package { name: \"stats\", version: \"0.2.0\", deps: [{ name: \"linalg\", req: \"^0.2\", kind: \"normal\" }, { name: \"specfun\", req: \"^0.2\", kind: \"normal\", package: \"special\", optional: true }, { name: \"t\", req: \"^1\", kind: \"dev\" }, { name: \"z\", req: \"^1\", kind: \"native\" }], features: { \"default\": [\"ops\"], \"ops\": [\"dep:specfun\"] }, source: Dep::git(\"https://github.com/o/stats\", rev: \"0000000000000000000000000000000000000000\"), tree: \"t\", yanked: false }";
+    let (m, deps) = try! manifest_for(old, line);
+    assert(deps, "has deps");
+    let v = try! nabion::parse(m);
+    let f: Dict<str, Value> = Dict::new();
+    if let Value::Struct { name: _, fields } = v { f = fields; }
+    for k in ["toolchain", "nabi_version", "vendor", "dev_deps"] { assert(!f.contains_key(k), k); }
+    assert(f.get("description") == Value::Str("Statistics") && f.contains_key("lib"), "kept");
+    assert(m.contains("\"linalg\": Dep::version(\"^0.2\")"), m);
+    assert(m.contains("\"specfun\": Dep::version(\"^0.2\", ") && m.contains("package: \"special\"") && m.contains("optional: true"), m);
+    assert(!m.contains("\"t\"") && !m.contains("\"z\"") && !m.contains("../linalg"), m);
+    assert(m.contains("\"ops\": [\"dep:specfun\"]") && !m.contains("\"old\""), m);
+    // No manifest, or one that does not parse: the line's alone.
+    let (bare, none_to_fetch) = try! manifest_for("", "Package { name: \"k\", version: \"1.0.0\", deps: [] }");
+    assert(!none_to_fetch && bare.contains("name: \"k\"") && bare.contains("version: \"1.0.0\""), bare);
+    let (junk, _) = try! manifest_for("Package {", "Package { name: \"k\", version: \"1.0.0\" }");
+    assert(junk.contains("name: \"k\""), junk);
+    // Another registry's package is not fetched.
+    let other = try manifest_for("", "Package { name: \"k\", version: \"1.0.0\", deps: [{ name: \"x\", req: \"^1\", kind: \"normal\", registry: \"https://example.org/index\" }] }") catch e { ("", e.msg.contains("another registry (https://example.org/index)")) };
+    assert(other.1 && other.0.is_empty(), "other registry");
+}
+
+#[test]
+fn steps() {
+    let b = Builder { nabi: "/t/bin/nabi", wrap: "/s/doc-sandbox.sh" };
+    assert(b.on() && !Builder {}.on() && !Builder { nabi: "x" }.on(), "on");
+    assert(step(b, "net", ["deps"]).join(" ") == "/s/doc-sandbox.sh net /t/bin/nabi deps", "wrapped");
+    assert(step(Builder { nabi: "/t/bin/nabi", wrap: "none" }, "offline", ["doc", "--sandbox"]).join(" ") == "/t/bin/nabi doc --sandbox", "bare");
+    assert(tail("\n  a\nb\n\nc\nd\ne  \n", "x") == "b / c / d / e" && tail(" \n", "x") == "x", "tail");
+    let errs = "warning: w\nerror[E0028]: cannot find type `Nowhere` in this scope\n  --> src/lib.nabi:2:20\n   |\nerror[E0040]: mismatched types\n";
+    assert(tail(errs, "") == "error[E0028]: cannot find type `Nowhere` in this scope (src/lib.nabi:2:20)", tail(errs, ""));
+    let long = tail("é".repeat(400), "");
+    assert(long.len() <= 602 && long.ends_with(".."), "cut");
+    // A run that fails says what it printed; one past its time is stopped.
+    let t = std::env::temp_dir().as_str() + f"/docs-run-{process::id()}";
+    try! fs::create_dir_all(t);
+    let (ok, msg) = run(["sh", "-c", "echo out; echo 'error: no such item' >&2; exit 3"], List::new(), t, t, 5000i64);
+    assert(!ok && msg == "error: no such item", msg);
+    let (ok2, _) = run(["sh", "-c", "test \"$NABI_HOME\" = /h"], [("NABI_HOME", "/h")], t, t, 5000i64);
+    assert(ok2, "env");
+    let (ok3, msg3) = run(["sh", "-c", "sleep 5"], List::new(), t, t, 100i64);
+    assert(!ok3 && msg3 == "stopped after 0 s", msg3);
+    try! fs::remove_dir_all(t);
+}
+
+#[test]
+fn public_status() {
+    let st = Status { state: "ok", message: "m", at: 5i64, gen: GEN, by: "nabi 0.2.3" };
+    assert(public(st) == "Status { state: \"ok\", message: \"m\", at: 5, gen: 1 }", public(st));
+    let back: Status = try! nabion::from_str("Status { state: \"ok\", at: 1, gen: 1 }");
+    assert(back.by == "scan", "older statuses were scanned");
 }

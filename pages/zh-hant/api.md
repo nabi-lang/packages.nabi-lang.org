@@ -119,11 +119,11 @@ curl 'https://packages.nabi-lang.org/api/v1/packages/json/downloads?format=json'
 
 `GET /api/v1/packages/<name>/<version>/docs`
 
-登錄庫在該版本發布時為其產生的文件：`PackageDocs { name, version, status, api }`。`status` 為 `{ state, message }`，`state` 是 `ok`、`nolib`（沒有函式庫，因此沒有文件）或 `failed`（`message` 說明原因）；`api` 是依 `nabi doc` 的版面排列的公開模組。尚未產生文件時回應 404。[docs.nabi-lang.org](https://docs.nabi-lang.org/zh-hant/packages) 負責呈現這些文件。
+登錄庫在該版本發布時為其產生的文件：`PackageDocs { name, version, status, by, api }`。`status` 為 `{ state, message, at }`，`state` 是 `ok`、`nolib`（沒有函式庫，因此沒有文件）或 `failed`（`message` 說明原因），`at` 是產生文件的時間（Unix 秒）。`by` 說明文件由什麼產生：`nabi <版本>` 是編譯器的 `nabi doc`（在沙箱中、不連網執行），`scan` 是不編譯、直接讀取原始碼，編譯器無法產生文件時登錄庫改用它，此時 `message` 說明原因（`scanned from the source: nabi doc could not build them: ..`）。`api` 是依 `nabi doc` 的版面排列的公開模組。尚未產生文件時回應 404。[docs.nabi-lang.org](https://docs.nabi-lang.org/zh-hant/packages) 負責呈現這些文件。
 
 `GET /api/v1/docs`
 
-所有套件（已下架的除外），格式為 `{ name, description, deps, official, versions }` 的串列：`deps` 列出最新版本的一般相依套件，每個版本為 `{ version, yanked, repository, rev, docs }`，`docs` 是其文件的 `state`，未產生文件時為 `""`。
+所有套件（已下架的除外），格式為 `{ name, description, deps, official, versions }` 的串列：`deps` 列出最新版本的一般相依套件，每個版本為 `{ version, yanked, repository, rev, docs, at, by }`，`docs` 是其文件的 `state`，未產生文件時為 `""`；`at` 與 `by` 同上（較新的登錄庫重新產生文件時，`at` 會改變）。
 
 ## 安全性公告
 

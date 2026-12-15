@@ -41,6 +41,7 @@ pub mod store;
 pub mod tables;
 
 use pkg::Site;
+use pkg::docs;
 use pkg::index;
 use pkg::index::ApiError;
 use pkg::layout;
@@ -131,6 +132,9 @@ pub struct Cfg {
     pub img_key: str = "";
     /// PACKAGES_IMG_CACHE_MB, in bytes: the proxy's cache at most.
     pub img_cache: i64 = img::CACHE_MAX;
+    /// PACKAGES_DOC_NABI and PACKAGES_DOC_WRAP: the compiler that makes
+    /// docs and its sandbox; unset, docs are scanned.
+    pub doc: docs::Builder = docs::Builder {};
 }
 
 /// `KEY=value` lines; `#` comments, blank lines, `export ` and one pair
@@ -216,6 +220,7 @@ pub fn load_cfg(path: str) throws -> Cfg {
         ses_url: if ses.is_empty() { f"https://email.{region}.amazonaws.com" } else { ses.strip_suffix("/") ?? ses },
         imds_url: if imds.is_empty() { "http://169.254.169.254" } else { imds.strip_suffix("/") ?? imds },
         img_key: try img_key(optional(f, "PACKAGES_IMG_KEY").trim()),
+        doc: try doc_builder(f),
         img_cache: if img_mb.is_empty() { img::CACHE_MAX } else { (try img_mb.parse::<i64>() catch _ { throw ApiError { status: 0, msg: f"PACKAGES_IMG_CACHE_MB is the image cache's size in MiB, such as 1024, not `{img_mb}`" }; }) * 1048576i64 },
         official_org: if org.is_empty() { 0i64 } else { try org.parse::<i64>() catch _ { throw ApiError { status: 0, msg: f"PACKAGES_OFFICIAL_ORG is the numeric GitHub id of the organization (the `id` of https://api.github.com/orgs/<org>), not `{org}`" }; } },
         rate: try (if rate.is_empty() { "30" } else { rate }).parse::<i64>() catch _ { throw ApiError { status: 0, msg: f"PACKAGES_RATE_LIMIT is a number of changes a minute, not `{rate}`" }; },
@@ -236,6 +241,26 @@ pub fn build_img_key() -> str {
     try img_key(optional(file, "PACKAGES_IMG_KEY").trim()) catch e {
         eprintln(e.msg);
         ""
+    }
+}
+
+/// PACKAGES_DOC_NABI and PACKAGES_DOC_WRAP checked: both or neither.
+pub fn doc_builder(f: Dict<str, str>) throws (ApiError) -> docs::Builder {
+    let b = docs::Builder { nabi: optional(f, "PACKAGES_DOC_NABI").trim(), wrap: optional(f, "PACKAGES_DOC_WRAP").trim() };
+    if b.nabi.is_empty() != b.wrap.is_empty() { throw ApiError { status: 0, msg: "PACKAGES_DOC_NABI (a toolchain's bin/nabi) and PACKAGES_DOC_WRAP (scripts/doc-sandbox.sh, or `none` with no sandbox) are set together, or neither to scan docs" }; }
+    if !b.nabi.is_empty() && !fs::exists(b.nabi) { throw ApiError { status: 0, msg: f"PACKAGES_DOC_NABI: no file {b.nabi}; it is a toolchain's own bin/nabi" }; }
+    if !b.wrap.is_empty() && b.wrap != "none" && !fs::exists(b.wrap) { throw ApiError { status: 0, msg: f"PACKAGES_DOC_WRAP: no file {b.wrap}; it is scripts/doc-sandbox.sh, or `none` for no sandbox" }; }
+    b
+}
+
+/// The compiler docs are made with for a site build: from the
+/// environment (a rebuild by `serve` inherits it), else `.env`; scanned
+/// when unset or not valid.
+pub fn build_doc() -> docs::Builder {
+    let file = parse_env(if fs::exists(".env") { try fs::read_to_str(".env") catch _ { "" } } else { "" });
+    try doc_builder(file) catch e {
+        eprintln(e.msg);
+        docs::Builder {}
     }
 }
 

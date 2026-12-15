@@ -1572,7 +1572,13 @@ fn docs_cell(site: Site, s: Package, v: str, lg: Lang) -> str {
     for x in s.views {
         if x.at != v { continue; }
         let href = esc(docs_url(site, s.name, v));
-        if x.api_none == "" { return f"<a href=\"{href}\">{tr(lg, "docs", "문서", "文档", "文件")}</a>"; }
+        if x.api_none == "" {
+            // Scanned because the compiler could not build them: say why.
+            if let st: Status = x.docs {
+                if st.by == "scan" && !st.message.is_empty() { return f"<a href=\"{href}\" title=\"{esc(st.message)}\">{tr(lg, "docs", "문서", "文档", "文件")}</a> <span class=\"muted\">{tr(lg, "scanned", "스캔", "扫描", "掃描")}</span>"; }
+            }
+            return f"<a href=\"{href}\">{tr(lg, "docs", "문서", "文档", "文件")}</a>";
+        }
         if x.api_none == "failed" {
             let why = if let st: Status = x.docs { st.message } else { "" };
             return f"<a href=\"{href}\" class=\"tag\" title=\"{esc(why)}\">{tr(lg, "failed", "실패", "失败", "失敗")}</a>";
