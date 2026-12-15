@@ -37,6 +37,10 @@ jobs:
         with: { repository: nabi-lang/markdown, path: markdown, persist-credentials: false }
       - uses: actions/checkout@v4
         with: { repository: nabi-lang/nabi-syntax, path: nabi-syntax, persist-credentials: false }
+      # The sandbox docs builds run in (scripts/sandbox.sh); tests/e2e.sh
+      # uses none when bwrap cannot make one here.
+      - name: Install bubblewrap
+        run: sudo apt-get install -y --no-install-recommends bubblewrap
       - name: Install the toolchain
         run: |
           curl -fsSL https://nabi.sh | sh
