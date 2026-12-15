@@ -54,7 +54,7 @@ JSON을 요청하지 않으면 답은 `nabi.nabion`의 형식인 NABION(`applica
 
 `GET /api/v1/search?q=<words>`
 
-이름, 설명, 키워드에 `q`의 모든 단어(공백으로 나눔)가 들어 있는 패키지를 `nabi search`처럼 나열합니다. 대소문자는 가리지 않고, `-`와 `_`는 같습니다. 순서는 사이트 검색과 같습니다. 이름이 검색어 전체와 같은 패키지, 이름이 검색어로 시작하는 패키지, 이름에 검색어가 들어 있는 패키지, 검색어가 키워드인 패키지, 나머지 순이며, 같은 순위에서는 공식 패키지가 먼저, 그다음 이름순입니다. `q`에 `official:yes`(또는 `official:no`)를 넣으면 사이트에서처럼 공식 패키지만(또는 나머지만) 남깁니다. `native=1`을 붙이면 네이티브 패키지도 넣습니다(기본값 `native=0`은 넣지 않습니다). 모든 버전이 철회된 패키지는 빠집니다.
+이름, 설명, 키워드에 `q`의 모든 단어(공백으로 나눔)가 들어 있는 패키지를 `nabi search`처럼 나열합니다. 대소문자는 가리지 않고, `-`와 `_`는 같습니다. 순서는 사이트 검색과 같습니다. 이름이 검색어 전체와 같은 패키지, 이름이 검색어로 시작하는 패키지, 이름에 검색어가 들어 있는 패키지, 검색어가 키워드인 패키지, 나머지 순이며, 같은 순위에서는 공식 패키지가 먼저, 그다음 내려받기(모든 버전, 전체 기간)가 많은 순, 그다음 이름순입니다. `q`에 `official:yes`(또는 `official:no`)를 넣으면 사이트에서처럼 공식 패키지만(또는 나머지만) 남깁니다. `native=1`을 붙이면 네이티브 패키지도 넣습니다(기본값 `native=0`은 넣지 않습니다). 모든 버전이 철회된 패키지는 빠집니다.
 
 결과는 페이지로 나뉩니다. `per_page`(1부터 100까지, 기본값 100)와 `page`(1부터, 기본값 1)로 고릅니다. 끝을 넘은 페이지는 비어 있습니다.
 
@@ -77,17 +77,17 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 [{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-`format`을 붙이거나 JSON 또는 NABION을 지정하는 `Accept`를 보내면(형식 참고) 답은 대신 레코드입니다. `Search { query, total, page, per_page, packages }`이며, `total`은 전체 결과 수이고 `packages`의 각 항목은 위의 필드를 가집니다.
+`format`을 붙이거나 JSON 또는 NABION을 지정하는 `Accept`를 보내면(형식 참고) 답은 대신 레코드입니다. `Search { query, fixed, total, page, per_page, packages }`이며, `total`은 전체 결과 수이고 `packages`의 각 항목은 위의 필드와 `downloads`(지금까지 모든 버전의 내려받기 수), `bin`(실행 파일이 있는지), `library`(표준 라이브러리 계층인지)를 가집니다. 사이트의 검색 상자가 쓰는 매개변수가 둘 더 있습니다. `fix=1`은 `q`에 맞는 것이 없을 때, 어디에도 없는 단어를 가장 가까운 이름, 이름의 일부, 키워드로 바꾼 검색어로 찾고(사이트의 "..의 결과를 보여 줍니다"와 같습니다), `fixed`가 그 검색어를 말합니다(결과가 `q`의 것이면 `""`). `library=1`은 표준 라이브러리 계층(`std`, `core`, `bare`, `version`은 `""`)도 넣습니다.
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
 ```
 
 ```json
-{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+{"query":"json","fixed":"","total":31,"page":2,"per_page":20,"packages":[..]}
 ```
 
-`q`가 없거나 비었거나, 256바이트보다 길거나, 단어가 16개보다 많거나, `native`가 `0`이나 `1`이 아니거나, `page`나 `per_page`가 범위를 벗어나면 `{"message": ".."}`와 함께 400입니다(NABION을 요청했으면 `Error { message: ".." }`). 레지스트리가 패키지 목록을 만드는 동안에는 503입니다. 검색은 읽기 요청 제한에 포함됩니다.
+`q`가 없거나 비었거나, 256바이트보다 길거나, 단어가 16개보다 많거나, `native`, `fix`, `library`가 `0`이나 `1`이 아니거나, `page`나 `per_page`가 범위를 벗어나면 `{"message": ".."}`와 함께 400입니다(NABION을 요청했으면 `Error { message: ".." }`). 레지스트리가 패키지 목록을 만드는 동안에는 503입니다. 검색은 읽기 요청 제한에 포함됩니다.
 
 ## README
 

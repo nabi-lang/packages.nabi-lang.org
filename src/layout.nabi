@@ -317,10 +317,17 @@ pub struct Row {
     /// It has an executable (`nabi install`), and a library.
     pub bin: bool = false;
     pub lib: bool = true;
+    /// Every version's downloads, as the build counted them (the server
+    /// puts its live counts in before ranking).
+    pub downloads: i64 = 0i64;
 }
 
 pub fn row_of(s: Package) -> Row {
-    Row { name: s.name, version: s.latest.version, desc: s.desc, keywords: s.meta.keywords, yanked: s.latest.yanked, time: s.time, date: s.date, official: s.official, library: s.library, bin: packages::has_bin(s), lib: s.has_lib }
+    let n = 0i64;
+    for v in s.versions {
+        if v.downloads > 0i64 { n += v.downloads; }
+    }
+    Row { name: s.name, version: s.latest.version, desc: s.desc, keywords: s.meta.keywords, yanked: s.latest.yanked, time: s.time, date: s.date, official: s.official, library: s.library, bin: packages::has_bin(s), lib: s.has_lib, downloads: n }
 }
 
 /// The mark of a package with an executable, in lists and search.
@@ -388,11 +395,18 @@ pub fn rank_of(name: str, keywords: List<str>, whole: str) -> i32 {
     if name == whole { 0 } else if name.starts_with(whole) { 1 } else if name.contains(whole) { 2 } else if keywords.contains(whole) { 3 } else { 4 }
 }
 
+/// Which of two equally matching packages comes first: an official one,
+/// then the more downloaded, then by name. The search API ranks so too.
+pub fn before(a_official: bool, a_downloads: i64, a_name: str, b_official: bool, b_downloads: i64, b_name: str) -> Ordering {
+    if a_official != b_official { b_official.cmp(a_official) } else if a_downloads != b_downloads { b_downloads.cmp(a_downloads) } else { a_name.cmp(b_name) }
+}
+
 /// The rows with every term of `q` in the name, description or a keyword
 /// (all rows for an empty `q`) that pass its `official:` filter, ordered
 /// by `sort`: `relevance` (exact name, name prefix, name, keyword, the
-/// rest; official packages first within each; then by name), `name` or
-/// `updated` (newest first). search.js matches the same way.
+/// rest; within each, official packages first, then the most
+/// downloaded; then by name), `name`, `updated` (newest first) or
+/// `downloads` (most first).
 pub fn search(rows: List<Row>, q: str, sort: str) -> List<Hit> {
     let terms = terms_of(q);
     let only = filter_of(q);
@@ -436,8 +450,10 @@ pub fn search(rows: List<Row>, q: str, sort: str) -> List<Hit> {
         hits.sort_by(|a: Hit, b: Hit| if a.row.time != b.row.time { b.row.time.cmp(a.row.time) } else { a.row.name.cmp(b.row.name) });
     } else if sort == "name" {
         hits.sort_by(|a: Hit, b: Hit| a.row.name.cmp(b.row.name));
+    } else if sort == "downloads" {
+        hits.sort_by(|a: Hit, b: Hit| if a.row.downloads != b.row.downloads { b.row.downloads.cmp(a.row.downloads) } else { a.row.name.cmp(b.row.name) });
     } else {
-        hits.sort_by(|a: Hit, b: Hit| if a.rank != b.rank { a.rank.cmp(b.rank) } else if a.row.official != b.row.official { b.row.official.cmp(a.row.official) } else { a.row.name.cmp(b.row.name) });
+        hits.sort_by(|a: Hit, b: Hit| if a.rank != b.rank { a.rank.cmp(b.rank) } else { before(a.row.official, a.row.downloads, a.row.name, b.row.official, b.row.downloads, b.row.name) });
     }
     hits
 }
@@ -628,7 +644,7 @@ pub fn typo_room(n: usize) -> usize { if n < 3 { 0usize } else if n <= 4 { 1usiz
 /// replaced by the nearest name, part of a name (split at `-` / `_`) or
 /// keyword within typo_room edits (names::edits); names win ties, then
 /// the shorter distance, then the word. None when no term changed.
-/// search.tsx corrects the same way.
+/// The search API corrects the same way for the header (`fix=1`).
 pub fn corrected(rows: List<Row>, q: str) -> str | none {
     let words: List<(str, bool)> = List::new();
     let seen: Set<str> = Set::new();
@@ -712,7 +728,7 @@ pub fn closest(names: List<str>, name: str) -> List<str> {
 }
 
 /// The sorts the package list offers: value, label.
-const SORTS: [(str, str, str, str, str); 3] = [("relevance", "Relevance", "관련도", "相关度", "相關度"), ("name", "Name", "이름", "名称", "名稱"), ("updated", "Recently updated", "최근 업데이트", "最近更新", "最近更新")];
+const SORTS: [(str, str, str, str, str); 4] = [("relevance", "Relevance", "관련도", "相关度", "相關度"), ("name", "Name", "이름", "名称", "名稱"), ("updated", "Recently updated", "최근 업데이트", "最近更新", "最近更新"), ("downloads", "Most downloaded", "내려받기 많은 순", "下载最多", "下載最多")];
 
 /// The package list, `/packages`: every package, or those matching `q`, in
 /// `sort` order. The page title and the body.
@@ -721,7 +737,7 @@ pub fn list_page(rows: List<Row>, q: str, sort: str, lg: Lang = Lang::En) -> (st
     let terms = terms_of(q);
     let only = filter_of(q);
     // Without a query every row ties on relevance: that is name order.
-    let sort = if sort == "name" || sort == "updated" { sort } else if terms.is_empty() { "name" } else { "relevance" };
+    let sort = if sort == "name" || sort == "updated" || sort == "downloads" { sort } else if terms.is_empty() { "name" } else { "relevance" };
     let hits = search(rows, q, sort);
     // Nothing matched: a misspelling, most likely. Show the corrected
     // query's matches and say so.
@@ -736,7 +752,7 @@ pub fn list_page(rows: List<Row>, q: str, sort: str, lg: Lang = Lang::En) -> (st
             }
         }
     }
-    let order = if sort == "updated" { tr(lg, "recently updated first", "최근 업데이트 순", "按最近更新排序", "依最近更新排序") } else if sort == "name" { tr(lg, "sorted by name", "이름 순", "按名称排序", "依名稱排序") } else { tr(lg, "best match first", "관련도 순", "按相关度排序", "依相關度排序") };
+    let order = if sort == "updated" { tr(lg, "recently updated first", "최근 업데이트 순", "按最近更新排序", "依最近更新排序") } else if sort == "downloads" { tr(lg, "most downloaded first", "내려받기 많은 순", "按下载量排序", "依下載量排序") } else if sort == "name" { tr(lg, "sorted by name", "이름 순", "按名称排序", "依名稱排序") } else { tr(lg, "best match first", "관련도 순", "按相关度排序", "依相關度排序") };
     let opts = StrBuf::new();
     for (v, label, label_ko, label_hans, label_hant) in SORTS {
         if v == "relevance" && terms.is_empty() { continue; }
@@ -1735,6 +1751,15 @@ fn searching() {
     assert(terms_of("Json official:yes").join(",") == "json" && filter_of("official:YES") == "yes" && filter_of("official:x").is_empty(), "filter terms");
     let (ot, ob) = list_page(rows, "official:yes", "");
     assert(ot == "Official packages" && ob.contains("2 official packages") && ob.contains("class=\"official\""), ob);
+    // Downloads break ties after the official mark, and sort on their own.
+    rows[0].official = false;
+    rows[0].downloads = 5i64;
+    rows[3].official = false;
+    rows[3].downloads = 9i64;
+    assert(names(search(rows, "jso", "relevance")) == "json5,json,ajson", "prefix still first");
+    assert(names(search(rows, "son", "relevance")) == "ajson,json5,json", "more downloaded first among equals");
+    assert(names(search(rows, "json", "downloads")) == "ajson,json5,json", "downloads");
+    assert(list_page(rows, "json", "downloads").1.contains("<option value=\"downloads\" selected>Most downloaded</option>") && list_page(rows, "json", "downloads").1.contains("most downloaded first"), "downloads sort");
 }
 
 #[test]

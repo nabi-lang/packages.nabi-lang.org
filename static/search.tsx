@@ -7,11 +7,6 @@ import { CodeBlock } from "./ui/code-block.tsx";
 import { MAX, Results, SAY, LANG, type Entry } from "./ui/results.tsx";
 
 (() => {
-  let index: Entry[] | null = null;
-  const load = (): Promise<Entry[]> =>
-    index ? Promise.resolve(index)
-      : fetch("/search-index.json").then((r) => r.json() as Promise<Entry[]>).then((d) => (index = d));
-
   // Run f and ease el's size to the result (copy.js, the web kit).
   const resize = (el: HTMLElement, f: () => void): void => (window.nabiResize ? window.nabiResize(el, f) : f());
 
@@ -90,98 +85,63 @@ import { MAX, Results, SAY, LANG, type Entry } from "./ui/results.tsx";
   const lost = document.getElementById("lost-path");
   if (lost) lost.textContent = location.pathname;
 
-  // Every term must be in the name, the description or a keyword, and
-  // `official:yes` / `official:no` filters; `why` says where they were
-  // found. Official packages come first among equals. layout.nabi's
-  // search ranks the same way.
-  const match = (data: Entry[], query: string): [Entry[], string[]] => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    let only = "";
-    for (const w of words) {
-      if (!w.startsWith("official:")) continue;
-      const v = w.slice(9);
-      only = v === "yes" || v === "true" ? "yes" : v === "no" || v === "false" ? "no" : only;
-    }
-    const terms = words.filter((w) => !w.startsWith("official:"));
-    const q = terms.join(" ");
-    const hits: [number, Entry][] = [];
-    for (const e of data) {
-      if ((only === "yes" && !e.o) || (only === "no" && e.o)) continue;
-      const t = e.t.toLowerCase();
-      const p = e.p.toLowerCase();
-      const ks = (e.k ?? []).map((k) => k.toLowerCase());
-      const inKw = (w: string): boolean => ks.some((k) => k.includes(w));
-      if (!terms.every((w) => t.includes(w) || p.includes(w) || inKw(w))) continue;
-      const where: string[] = [];
-      if (terms.some((w) => t.includes(w))) where.push("name");
-      if (terms.some((w) => p.includes(w))) where.push("description");
-      if (terms.some(inKw)) where.push("keywords");
-      e.why = where;
-      hits.push([t === q ? 0 : t.startsWith(q) ? 1 : t.includes(q) ? 2 : ks.includes(q) ? 3 : 4, e]);
-    }
-    hits.sort((a, b) => a[0] - b[0] || (b[1].o ?? 0) - (a[1].o ?? 0) || a[1].t.localeCompare(b[1].t));
-    return [hits.map((h) => h[1]), terms];
+  // A package as /api/v1/search lists it (format=json).
+  interface Found {
+    name: string;
+    version: string;
+    description: string;
+    keywords: string[];
+    official: boolean;
+    bin?: boolean;
+    library?: boolean;
+  }
+  interface Answer {
+    total: number;
+    fixed?: string;
+    packages: Found[];
+  }
+
+  // The words a query looks for (without `official:`), as the server
+  // compares them: lowercase, `_` as `-`.
+  const fold = (s: string): string => s.toLowerCase().replace(/_/g, "-");
+  const termsOf = (query: string): string[] =>
+    query.toLowerCase().split(/\s+/).filter((w) => w && !w.startsWith("official:"));
+
+  // A result as a row: where the terms matched (`why`) is worked out here.
+  const entryOf = (f: Found, terms: string[]): Entry => {
+    const t = fold(f.name), p = fold(f.description), ks = f.keywords.map(fold);
+    const ws = terms.map(fold);
+    const why: string[] = [];
+    if (ws.some((w) => t.includes(w))) why.push("name");
+    if (ws.some((w) => p.includes(w))) why.push("description");
+    if (ws.some((w) => ks.some((k) => k.includes(w)))) why.push("keywords");
+    const e: Entry = { t: f.name, u: "/packages/" + f.name, v: f.library ? SAY[LANG].library : f.version, p: f.description, k: f.keywords, why };
+    if (f.official) e.o = 1;
+    if (f.bin) e.b = 1;
+    return e;
   };
 
-  // Edits (insert, delete, change, swap two neighbours) from a to b, as
-  // names.nabi's edits.
-  const edits = (a: string, b: string): number => {
-    const x = [...a], y = [...b];
-    const d: number[][] = [];
-    for (let i = 0; i <= x.length; i++) d.push(Array.from({ length: y.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-    for (let i = 1; i <= x.length; i++) {
-      for (let j = 1; j <= y.length; j++) {
-        const row = d[i]!, up = d[i - 1]!;
-        let best = Math.min(up[j]! + 1, row[j - 1]! + 1, up[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-        if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) best = Math.min(best, d[i - 2]![j - 2]! + 1);
-        row[j] = best;
-      }
+  // The search API (src/server/search.nabi): the first MAX hits, the
+  // total, and the corrected query when the typed one matched nothing.
+  // A newer query cancels the one in flight.
+  let inflight: AbortController | null = null;
+  const ask = async (query: string): Promise<Answer | null> => {
+    inflight?.abort();
+    const ctl = new AbortController();
+    inflight = ctl;
+    const u = `/api/v1/search?format=json&fix=1&library=1&per_page=${MAX}&q=${encodeURIComponent(query)}`;
+    try {
+      const r = await fetch(u, { signal: ctl.signal, headers: { Accept: "application/json" } });
+      // A query with only a filter, or too long: nothing to show.
+      if (r.status === 400) return { total: 0, packages: [] };
+      return r.ok ? ((await r.json()) as Answer) : null;
+    } catch {
+      return null;
     }
-    return d[x.length]![y.length]!;
-  };
-  const room = (n: number): number => (n < 3 ? 0 : n <= 4 ? 1 : n <= 8 ? 2 : 3);
-
-  // The query with each term found nowhere replaced by the nearest name,
-  // part of a name or keyword; null when none changed. layout.nabi's
-  // corrected does the same.
-  const corrected = (data: Entry[], query: string): string | null => {
-    const words = new Map<string, boolean>();
-    const add = (w: string, name: boolean): void => { if ([...w].length >= 2 && !words.has(w)) words.set(w, name); };
-    for (const e of data) {
-      const n = e.t.toLowerCase();
-      add(n, true);
-      for (const part of n.replace(/_/g, "-").split("-")) add(part, true);
-    }
-    for (const e of data) {
-      for (const k of e.k ?? []) {
-        const kl = k.toLowerCase();
-        add(kl, false);
-        for (const part of kl.replace(/_/g, "-").split("-")) add(part, false);
-      }
-    }
-    const found = (w: string): boolean =>
-      data.some((e) => e.t.toLowerCase().includes(w) || e.p.toLowerCase().includes(w) || (e.k ?? []).some((k) => k.toLowerCase().includes(w)));
-    let changed = false;
-    const out = query.toLowerCase().split(/\s+/).filter(Boolean).map((w) => {
-      const r = room([...w].length);
-      if (w.startsWith("official:") || !r || found(w)) return w;
-      let best = "", bestD = r + 1, bestName = false;
-      for (const [c, name] of words) {
-        const d = edits(w, c);
-        if (d > r) continue;
-        if (d < bestD || (d === bestD && ((name && !bestName) || (name === bestName && c < best)))) {
-          best = c; bestD = d; bestName = name;
-        }
-      }
-      if (!best) return w;
-      changed = true;
-      return best;
-    });
-    return changed ? out.join(" ") : null;
   };
 
-  // Header search: a combobox over the index; Enter without a pick opens
-  // the full list filtered (packages/?q=). On a page in another language
+  // Header search: a combobox over the search API; Enter without a pick
+  // opens the full list filtered (packages/?q=). On a page in another language
   // the rows lead to the pages in it (results.tsx).
   const form = document.querySelector<HTMLFormElement>(".hdr .search");
   const q = form?.querySelector<HTMLInputElement>(".q");
@@ -207,29 +167,30 @@ import { MAX, Results, SAY, LANG, type Entry } from "./ui/results.tsx";
       q.setAttribute("aria-expanded", on ? "true" : "false");
       if (!on) { q.removeAttribute("aria-activedescendant"); sel = -1; }
     };
-    const fill = (hits: Entry[], terms: string[], data: Entry[], fixed: string): void =>
-      render(<Results hits={hits} terms={terms} published={data.length > 0} fixed={fixed} />, box);
+    const fill = (hits: Entry[], terms: string[], total: number, fixed: string): void =>
+      render(<Results hits={hits} terms={terms} total={total} fixed={fixed} />, box);
+    let timer = 0;
     const search = async (): Promise<void> => {
       const query = q.value.trim();
       if (!query) { show(false); status.textContent = ""; return; }
-      const data = await load();
-      let [hits, terms] = match(data, query);
-      // Nothing matched: show the corrected query's matches, and say so.
-      let fixed = "";
-      const c = hits.length ? null : corrected(data, query);
-      if (c) {
-        const [h, t] = match(data, c);
-        if (h.length) { [hits, terms, fixed] = [h, t, c]; }
-      }
+      const a = await ask(query);
+      // Stale (the field changed meanwhile) or failed: leave the list.
+      if (!a || q.value.trim() !== query) return;
+      const fixed = a.fixed ?? "";
+      const terms = termsOf(fixed || query);
+      const hits = a.packages.map((f) => entryOf(f, terms));
       // An open list eases to its new length; a closed one fades in (.appear).
-      if (box.hidden) fill(hits, terms, data, fixed);
-      else resize(box, () => fill(hits, terms, data, fixed));
+      if (box.hidden) fill(hits, terms, a.total, fixed);
+      else resize(box, () => fill(hits, terms, a.total, fixed));
       show(true);
-      status.textContent = SAY[LANG].status(hits.length, fixed);
+      status.textContent = SAY[LANG].status(a.total, fixed);
       mark(-1);
     };
-    q.addEventListener("focus", () => void load(), { once: true });
-    q.addEventListener("input", () => void search());
+    // One request a pause in typing.
+    q.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => void search(), 120);
+    });
     q.addEventListener("keydown", (ev) => {
       const n = opts().length;
       const picked = opts()[sel];

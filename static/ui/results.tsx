@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { dir, lang, type Code } from "../../web/js/lang/lang.ts";
 
-/** One line of search-index.json. */
+/** One row of the list, from a package /api/v1/search lists. */
 export interface Entry {
   /** name */
   t: string;
@@ -20,7 +20,7 @@ export interface Entry {
   o?: 1;
   /** 1: it has an executable */
   b?: 1;
-  /** where the terms matched (`name`, `description`, `keywords`), set by match() */
+  /** where the terms matched (`name`, `description`, `keywords`) */
   why?: string[];
 }
 
@@ -37,7 +37,7 @@ export const SAY: Record<Code, {
   official: string;
   fixed: (q: string) => ComponentChildren;
   none: string;
-  empty: string;
+  library: string;
   more: (n: number) => string;
   status: (n: number, fixed: string) => string;
 }> = {
@@ -47,7 +47,7 @@ export const SAY: Record<Code, {
     official: "Official",
     fixed: (q) => <>Showing results for <q>{q}</q></>,
     none: "No packages match.",
-    empty: "No packages published yet.",
+    library: "with nabi",
     more: (n) => `${n} packages match. Press Enter to see all.`,
     status: (n, f) => {
       const t = !n ? "No packages match" : n === 1 ? "1 package" : `${n} packages`;
@@ -60,7 +60,7 @@ export const SAY: Record<Code, {
     official: "공식",
     fixed: (q) => <><q>{q}</q>의 결과입니다</>,
     none: "맞는 패키지가 없습니다.",
-    empty: "아직 공개된 패키지가 없습니다.",
+    library: "nabi에 포함",
     more: (n) => `패키지 ${n}개가 맞습니다. Enter를 누르면 모두 봅니다.`,
     status: (n, f) => {
       const t = !n ? "맞는 패키지가 없습니다" : `패키지 ${n}개`;
@@ -73,7 +73,7 @@ export const SAY: Record<Code, {
     official: "官方",
     fixed: (q) => <>以下是 <q>{q}</q> 的结果</>,
     none: "没有匹配的包。",
-    empty: "还没有发布任何包。",
+    library: "随 nabi 提供",
     more: (n) => `${n} 个包匹配。按 Enter 查看全部。`,
     status: (n, f) => {
       const t = !n ? "没有匹配的包" : `${n} 个包`;
@@ -86,7 +86,7 @@ export const SAY: Record<Code, {
     official: "官方",
     fixed: (q) => <>以下是 <q>{q}</q> 的結果</>,
     none: "沒有符合的套件。",
-    empty: "還沒有發布任何套件。",
+    library: "隨 nabi 提供",
     more: (n) => `${n} 個套件符合。按 Enter 查看全部。`,
     status: (n, f) => {
       const t = !n ? "沒有符合的套件" : `${n} 個套件`;
@@ -140,17 +140,17 @@ function Row({ e, k, terms }: { e: Entry; k: number; terms: string[] }) {
   );
 }
 
-/** `published`: the index has any packages at all; `fixed`: the
- * corrected query the hits are for, when the typed one matched nothing. */
-export function Results({ hits, terms, published, fixed = "" }: { hits: Entry[]; terms: string[]; published: boolean; fixed?: string }) {
+/** `hits`: the first ones, of `total`; `fixed`: the corrected query the
+ * hits are for, when the typed one matched nothing. */
+export function Results({ hits, terms, total, fixed = "" }: { hits: Entry[]; terms: string[]; total: number; fixed?: string }) {
   return (
     <>
       {fixed && hits.length ? <li role="none" class="fixed">{T.fixed(fixed)}</li> : null}
       {hits.slice(0, MAX).map((e, k) => <Row e={e} k={k} terms={terms} />)}
       {!hits.length ? (
-        <li role="none" class="empty">{published ? T.none : T.empty}</li>
-      ) : hits.length > MAX ? (
-        <li role="none" class="all">{T.more(hits.length)}</li>
+        <li role="none" class="empty">{T.none}</li>
+      ) : total > MAX ? (
+        <li role="none" class="all">{T.more(total)}</li>
       ) : null}
     </>
   );

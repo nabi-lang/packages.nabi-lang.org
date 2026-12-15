@@ -4,12 +4,14 @@
 
 use pkg::Site;
 use pkg::feed;
+use pkg::index;
 use pkg::json;
 use pkg::layout;
 use pkg::layout::{Lang, lp, tr};
 use pkg::server::account::account_route;
 use pkg::server::api::{api_route, open_to_all, wants_json};
 use pkg::server::auth::{callback, login};
+use pkg::server::downloads;
 use pkg::server::limit;
 use pkg::server::search;
 use pkg::server::sparse;
@@ -48,6 +50,13 @@ pub fn rows(site: Site) -> List<layout::Row> {
         return try nabion::from_str(text) catch _ { List::new() };
     }
     List::new()
+}
+
+/// `rs` with the downloads counted so far, as the server has them now.
+pub fn counted(rs: List<layout::Row>) -> List<layout::Row> {
+    let live = downloads::totals();
+    for i in 0..rs.len() { rs[i].downloads = live.get(index::key(rs[i].name)) ?? rs[i].downloads; }
+    rs
 }
 
 /// `GET /api/health`: `ok` and the toolchain the site names, one `key
@@ -178,7 +187,7 @@ pub fn route(cfg: Cfg, site: Site, r: Request, client: str) throws -> Resp {
         let q = f.get("q") ?? "";
         let sort = f.get("sort") ?? "";
         if !q.trim().is_empty() || !sort.is_empty() {
-            let (title, body) = layout::list_page(rows(site), q, sort, lg);
+            let (title, body) = layout::list_page(counted(rows(site)), q, sort, lg);
             let out = layout::in_lang("packages/index.html", lg);
             return shared_html(200, layout::page_desc(site, out, title, "", body, "", "", "", r.query));
         }

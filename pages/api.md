@@ -54,7 +54,7 @@ Each `Version`:
 
 `GET /api/v1/search?q=<words>`
 
-The packages whose name, description or keywords hold every word of `q` (separated by spaces), as `nabi search` lists them: any case, `-` and `_` the same. They are ranked as the site's search ranks them: the package named by the whole query, then names that start with it, names that hold it, packages with it as a keyword, and the rest; official packages first among equals, then by name. `official:yes` (or `official:no`) in `q` keeps only official packages (or only the others), as on the site. Add `native=1` for native packages too (`native=0`, the default, leaves them out). Packages whose every version is yanked are left out.
+The packages whose name, description or keywords hold every word of `q` (separated by spaces), as `nabi search` lists them: any case, `-` and `_` the same. They are ranked as the site's search ranks them: the package named by the whole query, then names that start with it, names that hold it, packages with it as a keyword, and the rest; among equals official packages first, then the most downloaded (all versions, all time), then by name. `official:yes` (or `official:no`) in `q` keeps only official packages (or only the others), as on the site. Add `native=1` for native packages too (`native=0`, the default, leaves them out). Packages whose every version is yanked are left out.
 
 The results come in pages: `per_page` (1 to 100, 100 by default) and `page` (from 1, 1 by default). A page past the end is empty.
 
@@ -77,17 +77,17 @@ curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
 [{"name":"json","version":"1.2.0","description":"JSON parser and writer","keywords":["json","parser"],"native":false,"official":true}]
 ```
 
-With `format`, or an `Accept` that names JSON or NABION (see Formats), the answer is a record instead: `Search { query, total, page, per_page, packages }`, `total` being the number of all results and each of `packages` having the fields above.
+With `format`, or an `Accept` that names JSON or NABION (see Formats), the answer is a record instead: `Search { query, fixed, total, page, per_page, packages }`, `total` being the number of all results and each of `packages` having the fields above and `downloads` (all versions' downloads so far), `bin` (it has an executable) and `library` (a standard library tier). Two more parameters, which the site's search box uses: `fix=1` searches, when nothing matches `q`, for `q` with each word found nowhere replaced by the nearest name, part of a name or keyword (as the site's "Showing results for .."), and `fixed` names that query (`""` when the results are for `q`); `library=1` lists the standard library tiers too (`std`, `core`, `bare`, with `version` `""`).
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json&per_page=20&page=2&format=json'
 ```
 
 ```json
-{"query":"json","total":31,"page":2,"per_page":20,"packages":[..]}
+{"query":"json","fixed":"","total":31,"page":2,"per_page":20,"packages":[..]}
 ```
 
-A `q` that is missing or blank, longer than 256 bytes or of more than 16 words, a `native` other than `0` or `1`, or a `page` or `per_page` out of range, is a 400 with `{"message": ".."}` (`Error { message: ".." }` when NABION was asked for); a 503 while the registry builds its package list. Searches count toward the rate limit of reads.
+A `q` that is missing or blank, longer than 256 bytes or of more than 16 words, a `native`, `fix` or `library` other than `0` or `1`, or a `page` or `per_page` out of range, is a 400 with `{"message": ".."}` (`Error { message: ".." }` when NABION was asked for); a 503 while the registry builds its package list. Searches count toward the rate limit of reads.
 
 ## README
 

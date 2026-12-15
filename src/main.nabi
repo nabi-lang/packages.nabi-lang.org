@@ -37,7 +37,7 @@ use std::fs;
 use std::nabion;
 use std::process;
 use std::process::{Command, Stdio};
-use web::build::{attr_values, chars_of, dir_of, json_str, png_size, write};
+use web::build::{attr_values, chars_of, dir_of, png_size, write};
 use web::kit;
 use web::lang;
 use web::url;
@@ -450,18 +450,6 @@ fn main() throws {
         lastmod.insert(o("packages/index.html"), newest);
     }
 
-    // Search index: every package, its latest version, description and keywords.
-    let sx = StrBuf::new();
-    sx.push('[');
-    for k in 0..all.len() {
-        let s = all[k];
-        if k > 0 { sx.push_str(",\n"); }
-        let ks: List<str> = List::new();
-        for kw in s.meta.keywords { ks.push(json_str(kw)); }
-        sx.push_str(f"{{\"t\":{json_str(s.name)},\"u\":{json_str(layout::url(layout::package_out(s.name)))},\"v\":{json_str(if s.library { "with nabi" } else { s.latest.version })},\"p\":{json_str(s.desc)},\"k\":[{ks.join(",")}]{if s.official { ",\"o\":1" } else { "" }}{if packages::has_bin(s) { ",\"b\":1" } else { "" }}}}");
-    }
-    sx.push_str("]\n");
-
     // Built beside the old site, then swapped in: `serve` keeps serving.
     let out_root = site.out + ".new";
     if fs::exists(out_root) { try fs::remove_dir_all(out_root); }
@@ -486,7 +474,6 @@ fn main() throws {
     for lg in lang::ALL { robots.push_str(f"Disallow: {layout::lp(lg, "/me")}\n"); }
     robots.push_str(f"Sitemap: {site.base_url}/sitemap.xml\n");
     try write(out_root, "robots.txt", robots.to_str());
-    try write(out_root, "search-index.json", sx.to_str());
     try write(out_root, feed::SITE_OUT, feed::site_feed(site, all));
     for s in all {
         if s.library { continue; }
@@ -495,7 +482,6 @@ fn main() throws {
     }
     try write(out_root, ".packages.nabion", (try nabion::to_str(rows)) + "\n");
     let statics: Set<str> = Set::new();
-    statics.insert("search-index.json");
     statics.insert(feed::SITE_OUT);
     for s in all {
         if s.library { continue; }
