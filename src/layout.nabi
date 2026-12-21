@@ -268,8 +268,11 @@ pub fn page_desc(site: Site, out: str, title: str, about: str, body: str, img: s
     let cur = |on: bool| if on { " aria-current=\"page\"" } else { "" };
     let browse = cur(at.starts_with("packages/") || at.starts_with("categories/") || at.starts_with("keywords/"));
     let publish = cur(at == "publishing.html" || at == "api.html");
-    let docs = site.docs + "/latest" + lang_root(lg);
-    let nav = f"<a href=\"{esc(site.home + lang_root(lg))}\" title=\"nabi-lang.org\">{tr(lg, "Home", "홈", "首页", "首頁")}</a><a href=\"{lp(lg, "/packages")}\"{browse}>{tr(lg, "Browse", "둘러보기", "浏览", "瀏覽")}</a><a href=\"{lp(lg, "/publishing")}\"{publish}>{tr(lg, "Publishing", "패키지 공개", "发布包", "發布套件")}</a><a href=\"{esc(docs)}\" title=\"{tr(lg, "The guide, the language reference and the standard library, on docs.nabi-lang.org", "가이드, 언어 사양, 표준 라이브러리: docs.nabi-lang.org", "指南、语言参考和标准库：docs.nabi-lang.org", "指南、語言參考與標準函式庫：docs.nabi-lang.org")}\">{tr(lg, "Nabi docs", "Nabi 문서", "Nabi 文档", "Nabi 文件")}</a><a href=\"{esc(site.playground + lang_root(lg))}\">{tr(lg, "Playground", "플레이그라운드", "Playground", "Playground")}</a>";
+    // The main nav as on every Nabi site; the registry's own pages and
+    // its search in a bar under the header.
+    let mn = chrome::main_abs(site.home, site.docs + "/latest", site.base_url, site.playground, lg, "packages");
+    mn.registry = lp(lg, "/");
+    let own = f"<a href=\"{lp(lg, "/packages")}\"{browse}>{tr(lg, "Browse", "둘러보기", "浏览", "瀏覽")}</a><a href=\"{lp(lg, "/publishing")}\"{publish}>{tr(lg, "Publishing", "패키지 공개", "发布包", "發布套件")}</a>";
     f"<!doctype html>
 <html lang=\"{lg.code()}\" class=\"nb lt\">
 <head>
@@ -279,15 +282,14 @@ pub fn page_desc(site: Site, out: str, title: str, about: str, body: str, img: s
 <header class=\"hdr\">
 <div class=\"frame in\">
 <a class=\"brand\" href=\"{lp(lg, "/")}\" lang=\"en\">{web::chrome::wordmark("Nabi")}<span class=\"sl\" aria-hidden=\"true\">/</span><span class=\"site\">packages</span></a>
-{search_box(lg)}
-<nav id=\"nav\" class=\"nav\" aria-label=\"{tr(lg, "Registry", "레지스트리", "注册表", "登錄庫")}\">{nav}</nav>
+{chrome::main_nav(mn, lg, " id=\"nav\" class=\"nav main-nav\"")}
 {langs}
 {chrome::theme_button_for(lg)}
 {login_button(lg)}
 <button class=\"ib menu\" type=\"button\" aria-label=\"{tr(lg, "Menu", "메뉴", "菜单", "選單")}\" aria-expanded=\"false\" aria-controls=\"nav\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg></button>
 </div>
 </header>
-<main id=\"content\">
+{chrome::sub_nav(tr(lg, "Registry", "레지스트리", "注册表", "登錄庫"), own, "", "frame in", search_box(lg))}<main id=\"content\">
 {body}
 </main>
 {footer(site, lg)}<script src=\"{asset(site, "keys.js")}\" defer></script>
@@ -1888,4 +1890,13 @@ fn daily_bars() {
     // The tallest bar fills the chart; a small one is still seen.
     assert(c.contains("<rect x=\"2\" y=\"2\" width=\"1.5\" height=\"28\"><title>2024-10-03: 4</title></rect><rect x=\"4\" y=\"23\" width=\"1.5\" height=\"7\"><title>2024-10-04: 1</title></rect>") && !c.contains("x=\"0\" y="), c);
     assert(daily_chart([1i64], 20000i64, Lang::Ko).contains("하루 최대 1"), "korean");
+}
+
+#[test]
+fn main_nav() {
+    let site = Site { title: "Nabi packages", tagline: "", index_repo: "" };
+    let ko = page(site, "ko/packages/index.html", "패키지", "<h1>x</h1>");
+    assert(ko.contains("<nav id=\"nav\" class=\"nav main-nav\" aria-label=\"주 메뉴\"><a href=\"https://docs.nabi-lang.org/latest/ko/learn\">가이드</a>"), "main nav first");
+    assert(ko.contains("<a href=\"/ko\" aria-current=\"page\">패키지</a><a href=\"https://nabi-lang.org/ko/download\">내려받기</a>") && ko.contains("<a href=\"https://playground.nabi-lang.org/ko\">플레이그라운드</a>"), "packages current");
+    assert(ko.contains("<div class=\"subnav\"><div class=\"frame in\"><nav aria-label=\"레지스트리\"><a href=\"/ko/packages\" aria-current=\"page\">둘러보기</a><a href=\"/ko/publishing\">패키지 공개</a></nav><form class=\"search\" role=\"search\""), "registry bar and search");
 }

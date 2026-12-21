@@ -143,7 +143,7 @@ import { MAX, Results, SAY, LANG, type Entry } from "./ui/results.tsx";
   // Header search: a combobox over the search API; Enter without a pick
   // opens the full list filtered (packages/?q=). On a page in another language
   // the rows lead to the pages in it (results.tsx).
-  const form = document.querySelector<HTMLFormElement>(".hdr .search");
+  const form = document.querySelector<HTMLFormElement>(".subnav .search");
   const q = form?.querySelector<HTMLInputElement>(".q");
   const box = form?.querySelector<HTMLUListElement>(".results");
   const status = form?.querySelector<HTMLElement>("[role=status]");
