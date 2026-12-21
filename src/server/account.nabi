@@ -16,7 +16,7 @@ use pkg::server::mail;
 use pkg::server::owners::{accept_invite, add_owner, add_trusted, managed, may_manage, remove_owner, remove_trusted};
 use pkg::server::routes::unlang;
 use pkg::server::store::{Account, Db, Event, SCOPE_ADMIN, SESSION_COOKIE, SESSION_IDLE, SESSION_SECS, Session, TOKEN_DAYS, TOKEN_DAYS_MAX, Token, account_of, default_scopes, events_of, invites_of, load_db, now_secs, owned_by, record, save_db, scopes, seen_at, session_end, session_id, session_of};
-use pkg::server::{Cfg, Resp, cookie, is_admin, lang_path, LOCK, may_act, message, page, redirect, refusal};
+use pkg::server::{Cfg, LOCK, Resp, cookie, is_admin, lang_path, may_act, message, page, redirect, refusal};
 use pkg::trust;
 use pkg::trust::TrustedPublisher;
 use markdown::esc;

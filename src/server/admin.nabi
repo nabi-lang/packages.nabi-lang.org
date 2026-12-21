@@ -13,7 +13,7 @@ use pkg::index;
 use pkg::index::ApiError;
 use pkg::packages;
 use pkg::server::store::{Account, Db, Locked, Removal, Session, load_db, now_secs, save_db};
-use pkg::server::{Cfg, INDEX, is_admin, LOCK, nabion_resp, Resp, STALE};
+use pkg::server::{Cfg, INDEX, LOCK, Resp, STALE, is_admin, nabion_resp};
 use std::fs;
 use std::nabion;
 use std::nabion::Value;

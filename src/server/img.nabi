@@ -13,10 +13,10 @@ use pkg::index::ApiError;
 use pkg::secret;
 use pkg::server::store::now_secs;
 use pkg::server::{Cfg, Resp};
-use core::crypto::{Hmac, HashAlgorithm};
+use core::crypto::{HashAlgorithm, Hmac};
 use core::encoding::hex;
 use std::fs;
-use std::process::{Command, Stdio, ChildStdout};
+use std::process::{ChildStdout, Command, Stdio};
 use web::http::Request;
 
 /// An image's size at most: 5 MiB.

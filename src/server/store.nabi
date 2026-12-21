@@ -6,13 +6,13 @@
 
 use pkg::index;
 use pkg::meta;
-use pkg::meta::{Release, Actor};
+use pkg::meta::{Actor, Release};
 use pkg::osv::Advisory;
 use pkg::secret;
 use pkg::server::Cfg;
 use pkg::server::tables;
 use pkg::trust;
-use pkg::trust::{TrustedPublisher, TrustToken};
+use pkg::trust::{TrustToken, TrustedPublisher};
 use std::fs;
 use std::nabion;
 use std::time::SystemTime;

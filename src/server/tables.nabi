@@ -23,7 +23,7 @@ use pkg::secret;
 use pkg::server::sqlite;
 use pkg::server::sqlite::{Conn, SqlError};
 use pkg::server::store::{Account, Db, Event, Invite, Locked, Owner, Removal, Session, Token};
-use pkg::trust::{TrustedPublisher, TrustToken};
+use pkg::trust::{TrustToken, TrustedPublisher};
 use std::fs;
 use std::nabion;
 use std::nabion::{FromNabion, ToNabion};
