@@ -10,8 +10,8 @@
 // Every value reaches SQL through a bind: text with SQLITE_TRANSIENT,
 // so SQLite copies it before the call returns.
 
-use bare::ffi::{CStr, CString, Library};
 use bare::ffi::types::c_void;
+use bare::ffi::{CStr, CString, Library};
 use bare::gc::pin;
 use bare::mem::transmute_unchecked;
 use bare::ptr::{CPtr, ConstPtr};
@@ -62,11 +62,11 @@ type MemcpyFn = extern "C" fn(CPtr<u8>, CPtr<u8>, usize) -> CPtr<u8>;
 
 fn names() -> List<str> {
     [
-    "sqlite3_open_v2", "sqlite3_close_v2", "sqlite3_exec", "sqlite3_prepare_v2",
-    "sqlite3_bind_text", "sqlite3_bind_int64", "sqlite3_bind_null", "sqlite3_step",
-    "sqlite3_column_text", "sqlite3_column_bytes", "sqlite3_column_int64", "sqlite3_column_type",
-    "sqlite3_reset", "sqlite3_finalize", "sqlite3_errmsg", "sqlite3_busy_timeout",
-    "sqlite3_backup_init", "sqlite3_backup_step", "sqlite3_backup_finish", "sqlite3_changes",
+        "sqlite3_open_v2", "sqlite3_close_v2", "sqlite3_exec", "sqlite3_prepare_v2",
+        "sqlite3_bind_text", "sqlite3_bind_int64", "sqlite3_bind_null", "sqlite3_step",
+        "sqlite3_column_text", "sqlite3_column_bytes", "sqlite3_column_int64", "sqlite3_column_type",
+        "sqlite3_reset", "sqlite3_finalize", "sqlite3_errmsg", "sqlite3_busy_timeout",
+        "sqlite3_backup_init", "sqlite3_backup_step", "sqlite3_backup_finish", "sqlite3_changes",
         "sqlite3_libversion",
     ]
 }

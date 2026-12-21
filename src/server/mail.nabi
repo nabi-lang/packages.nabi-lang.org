@@ -150,7 +150,6 @@ fn deliver(cfg: Cfg, creds: Creds | none, m: Mail) -> Creds | none {
 /// The account page's notice settings.
 pub fn settings_url(cfg: Cfg) -> str { cfg.url + "/me#notices" }
 
-
 /// The text of a notice: what happened, the link, what to do if it was
 /// not the reader, and why they get it.
 pub fn compose(cfg: Cfg, what: str, link: str, why: str) -> str {

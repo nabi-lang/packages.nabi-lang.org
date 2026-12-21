@@ -60,6 +60,8 @@ jobs:
           npm ci
           npm run build
           npm run check
+      - name: Check formatting
+        run: nabi fmt --check
       - name: Tests
         run: nabi test
       - name: Demo site

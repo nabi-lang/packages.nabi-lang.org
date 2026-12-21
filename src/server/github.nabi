@@ -9,7 +9,7 @@ use pkg::json;
 use pkg::server::Cfg;
 use pkg::server::store::Account;
 use pkg::trust;
-use std::process::{Command, Stdio, ChildStdin, ChildStdout};
+use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use web::http;
 
 /// A curl config value, quoted.

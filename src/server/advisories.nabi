@@ -25,7 +25,7 @@ use pkg::server::api::{Auth, authenticate, need, wants_json};
 use pkg::server::limit;
 use pkg::server::mail;
 use pkg::server::store::{Db, Event, SCOPE_ADMIN, SCOPE_OWNERS, load_db, now_secs, owners_of, record, save_db};
-use pkg::server::{Cfg, Resp, is_admin, LOCK, nabion_resp, STALE};
+use pkg::server::{Cfg, LOCK, Resp, STALE, is_admin, nabion_resp};
 use std::nabion;
 use std::nabion::Value;
 use web::http;
