@@ -1359,7 +1359,7 @@ expect_code 200 "korean home"
 expect_body '<html lang="ko" class="nb lt">' "korean lang"
 expect_body '<h1 class="t-h1">Nabi 패키지</h1>' "korean home title"
 expect_body '<a href="/ko/packages">둘러보기</a>' "korean nav"
-expect_body '<a href="https://nabi-lang.org/ko" title="nabi-lang.org">홈</a>' "home link"
+expect_body '<a href="https://nabi-lang.org/ko/download">내려받기</a>' "main nav download"
 expect_body '<details class="lang-menu"><summary class="ib" aria-label="언어"' "korean language menu"
 expect_body '<a href="/" hreflang="en" lang="en">' "language menu to english"
 expect_body '<link rel="alternate" hreflang="en" href="https://packages.nabi-lang.org/">' "hreflang en"
@@ -1369,7 +1369,7 @@ expect_body 'href="/ko/login"><span class="wide">GitHub로 </span>로그인</a>'
 expect_body '<footer class="foot" lang="ko">' "korean footer"
 req GET /
 expect_body '<a href="/ko" hreflang="ko" lang="ko">' "language menu to korean"
-expect_body '<a href="https://nabi-lang.org" title="nabi-lang.org">Home</a>' "english home link"
+expect_body '<a href="https://nabi-lang.org/download">Download</a>' "english main nav download"
 req GET /ko/packages/geom
 expect_code 200 "korean package page"
 expect_body '<h2 class="t-label">설치</h2>' "korean install label"
@@ -1883,7 +1883,7 @@ for zh in hans hant; do
     expect_body "<html lang=\"$tag\" class=\"nb lt\">" "$dir lang"
     expect_body "<h1 class=\"t-h1\">$home</h1>" "$dir home title"
     expect_body "<a href=\"/$dir/packages\">$browse</a>" "$dir nav"
-    expect_body "<a href=\"https://nabi-lang.org/$dir\" title=\"nabi-lang.org\">" "$dir home link"
+    expect_body "<a href=\"https://nabi-lang.org/$dir/download\">" "$dir main nav download"
     expect_body "<meta property=\"og:locale\" content=\"zh_$( [ $zh = hans ] && echo CN || echo TW )\">" "$dir og:locale"
     for l in en ko zh-Hans zh-Hant; do
         grep -q "<link rel=\"alternate\" hreflang=\"$l\" href=" "$T/b" || fail "$dir hreflang $l"

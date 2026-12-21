@@ -11,7 +11,8 @@ button{font:inherit}
 /* header */
 .hdr .in{position:relative}
 .hdr .brand img{display:block}
-.hdr .search{flex:1 1 300px;max-width:520px;height:38px;cursor:text;position:relative;margin:0}
+/* the registry's search, at the end of the bar under the header */
+.subnav .search{flex:0 1 360px;margin:0 0 0 auto;height:32px;cursor:text;position:relative}
 .search .q{border:0;outline:0;flex:1;min-width:0;font-family:inherit;background:transparent;color:var(--ink);padding:0;height:100%}
 .search .q::placeholder{color:var(--ink-3)}
 .search .q::-webkit-search-cancel-button{display:none}
@@ -19,7 +20,8 @@ button{font:inherit}
 .search:focus-within .kbd{display:none}
 @media (min-width:768px){.search .q{font-size:14px}}
 @media (hover:none){.search .kbd{display:none}}
-.hdr .nav{margin-left:auto;flex-wrap:nowrap}
+.hdr .nav{flex-wrap:nowrap}
+.hdr .lang-menu{margin-left:auto}
 .hdr .nav a{white-space:nowrap}
 .ib:hover{color:var(--ink)}
 .login{display:inline-block;white-space:nowrap}
@@ -300,11 +302,21 @@ html:not(.js) .ipanel+.ipanel{border-top:1px solid var(--line)}
 .acct legend{padding:0 4px;font-size:14px}
 .acct input[type=checkbox]{width:auto;height:auto;padding:0}
 
-/* narrow */
-@media (max-width:1000px){
+/* the main nav: the login button's long text goes first, then the nav
+   folds behind the menu button */
+@media (max-width:1160px){
   .login .wide,.user .wide{display:none}
   .hdr .in{gap:16px}
-  .hdr .search{min-width:120px}
+}
+@media (max-width:1060px){
+  .hdr .in{height:auto;min-height:60px;flex-wrap:wrap;row-gap:0}
+  .hdr .menu{display:flex}
+  .hdr .nav{order:6;flex:1 1 100%;margin:0;display:none;flex-direction:column;gap:2px;padding:4px 0 10px}
+  .hdr.open .nav{display:flex}
+  .hdr .nav a{padding:8px 10px}
+}
+/* narrow */
+@media (max-width:1000px){
   .home{grid-template-columns:minmax(0,1fr);gap:48px}
   .side-notes{flex-direction:row;flex-wrap:wrap;padding-top:0}
   .side-notes section{flex:1 1 280px}
@@ -319,14 +331,10 @@ html:not(.js) .ipanel+.ipanel{border-top:1px solid var(--line)}
 }
 @media (max-width:720px){
   .frame{padding-left:16px;padding-right:16px}
-  .hdr .in{height:auto;flex-wrap:wrap;gap:10px 8px;padding-top:10px;padding-bottom:10px}
-  .hdr .brand{margin-right:auto}
-  .hdr .search{order:5;flex:1 1 100%;max-width:none}
-  .hdr .kbd{display:none}
-  .hdr .menu{display:flex}
-  .hdr .nav{order:6;flex:1 1 100%;margin:0;display:none;flex-direction:column;gap:2px;padding:4px 0}
-  .hdr.open .nav{display:flex}
-  .hdr .nav a{padding:8px 10px}
+  .hdr .in{gap:10px 8px;padding:10px 16px}
+  .subnav .in{height:auto;flex-wrap:wrap;gap:0 20px;padding:0 16px 10px}
+  .subnav .search{flex:1 1 100%;margin:0;height:38px}
+  .subnav .kbd{display:none}
   .intro{padding-top:36px;padding-bottom:28px}
   .intro .t-h1,.doc .t-h1,.lost .t-h1{font-size:30px;line-height:38px;letter-spacing:-0.018em}
   .t-lead{font-size:16px;line-height:26px}
@@ -348,7 +356,7 @@ html:not(.js) .ipanel+.ipanel{border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 /* the narrow menu slides open and shut; it only fades where height:auto
    does not interpolate */
-@media (max-width:720px) and (prefers-reduced-motion:no-preference){
+@media (max-width:1060px) and (prefers-reduced-motion:no-preference){
   .hdr .nav{height:0;padding-block:0;opacity:0;overflow:clip;transition:height var(--dur-out) var(--ease),padding var(--dur-out) var(--ease),opacity var(--dur-out) var(--ease),display var(--dur-out) allow-discrete}
   .hdr:not(.open) .nav{pointer-events:none}
   .hdr.open .nav{height:auto;padding-block:4px;opacity:1;transition-duration:var(--dur)}
