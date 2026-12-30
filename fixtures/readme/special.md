@@ -64,14 +64,14 @@ Greek letters, subscript digits, superscripts and primes are
 identifier characters, so the textbook names are plain functions in
 `special::notation`, each the same as the ASCII one:
 
-| Name | Same as | Name | Same as |
-|------|---------|------|---------|
-| `Γ(x)`, `lnΓ(x)` | `gamma`, `lgamma` | `J₀ J₁ Y₀ Y₁` | `j0 j1 y0 y1` |
-| `ψ(x)`, `ψ′(x)` | `digamma`, `trigamma` | `I₀ I₁ K₀ K₁` | `i0 i1 k0 k1` |
-| `Β(a, b)` | `beta` | `Ai Bi Ai′ Bi′` | `ai bi aip bip` |
-| `ζ(s)` | `zeta` | `E₁ Ei Si Ci` | `e1 ei si ci` |
-| `Φ(x)`, `Φ⁻¹(p)` | `ndtr`, `ndtri` | `W₀(x)`, `W₋₁(x)` | `lambertw(x)`, `lambertw(x, -1)` |
-| `erf⁻¹(y)` | `erfinv` | | |
+| Name             | Same as               | Name              | Same as                          |
+| ---------------- | --------------------- | ----------------- | -------------------------------- |
+| `Γ(x)`, `lnΓ(x)` | `gamma`, `lgamma`     | `J₀ J₁ Y₀ Y₁`     | `j0 j1 y0 y1`                    |
+| `ψ(x)`, `ψ′(x)`  | `digamma`, `trigamma` | `I₀ I₁ K₀ K₁`     | `i0 i1 k0 k1`                    |
+| `Β(a, b)`        | `beta`                | `Ai Bi Ai′ Bi′`   | `ai bi aip bip`                  |
+| `ζ(s)`           | `zeta`                | `E₁ Ei Si Ci`     | `e1 ei si ci`                    |
+| `Φ(x)`, `Φ⁻¹(p)` | `ndtr`, `ndtri`       | `W₀(x)`, `W₋₁(x)` | `lambertw(x)`, `lambertw(x, -1)` |
+| `erf⁻¹(y)`       | `erfinv`              |                   |                                  |
 
 ```nabi
 use special::notation::{Γ, ψ, ζ, Φ⁻¹, J₀};
@@ -89,24 +89,24 @@ arguments.
 
 ## What is in it
 
-| Area | Items |
-|------|-------|
-| Gamma | `gamma`, `lgamma`, `lgamma1p`, `rgamma`, `digamma`, `trigamma`, `polygamma`, `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv`, `gammainc_pq`, `gammainc_factor`, `poch`, `sinpi`, `cospi`, `log1pmx` |
-| Beta | `beta`, `lbeta`, `betainc`, `betaincc`, `betaincinv`, `betainccinv`, `betainc_pq`, `betainc_factor` |
-| Error function | `erf`, `erfc`, `erfinv`, `erfcinv`, `erfcx`, `erfi`, `dawson`, `ndtr`, `ndtri`, `ndtri_pq`, `wofz` |
-| Complex | `Elementary` (`sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`, their inverses, `log10`, `log2`, `cbrt`, `expm1`, `ln1p`, `is_close` as methods, C99 Annex G branch cuts), `cgamma`, `clgamma`, `crgamma`, `cdigamma`, `cerf`, `cerfc`, `cerfcx`, `cerfi`, `cdawson`, `czeta`, `wofz`, `hankel1`, `hankel2` |
-| Bessel | `j0`, `j1`, `jn`, `jv`, `jve`, `y0`, `y1`, `yn`, `yv`, `yve`, `i0`, `i1`, `iv`, `i0e`, `i1e`, `ive`, `k0`, `k1`, `kn`, `kv`, `k0e`, `k1e`, `kve`, `hankel1`, `hankel2`, `hankel1e`, `hankel2e`, `spherical_jn`, `spherical_yn`, `spherical_in`, `spherical_kn` |
-| Airy, Struve | `airy`, `airye`, `ai`, `aip`, `bi`, `bip`, `struve_h`, `struve_l` |
-| Zeta | `zeta`, `zetac`, `hurwitz`, `czeta` |
-| Elliptic | `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc`, `ellippi`, `ellippiinc`, `elliprf`, `elliprd`, `elliprj`, `elliprc`, `elliprg`, `ellipj` |
-| Integrals | `e1`, `ei`, `expn`, `sici`, `si`, `ci`, `shichi`, `shi`, `chi`, `fresnel` |
-| Lambert W | `lambertw` (branches 0 and -1) |
-| Legendre | `assoc_legendre_p`, `lpmv`, `sph_legendre_p`, `sph_harm` |
-| Polynomials | `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_gegenbauer`, `eval_jacobi` |
-| Gauss rules | `roots_legendre`, `roots_chebyt`, `roots_chebyu`, `roots_hermite`, `roots_hermitenorm`, `roots_laguerre`, `roots_genlaguerre`, `roots_gegenbauer`, `roots_jacobi` |
-| Combinatorics | `factorial`, `factorial2`, `lfactorial`, `comb`, `multicomb`, `perm`, `binom`, `stirling2`, and the exact `int` forms `factorial_exact`, `factorial2_exact`, `comb_exact`, `perm_exact` |
-| Logistic | `expit`, `logit`, `log_expit`, `log1pexp`, `log1mexp`, `logaddexp`, `logsumexp`, `logsumexp_axis`, `softmax`, `log_softmax` |
-| Arrays | `apply` (parallel element-wise map) |
+| Area           | Items                                                                                                                                                                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gamma          | `gamma`, `lgamma`, `lgamma1p`, `rgamma`, `digamma`, `trigamma`, `polygamma`, `gammainc`, `gammaincc`, `gammaincinv`, `gammainccinv`, `gammainc_pq`, `gammainc_factor`, `poch`, `sinpi`, `cospi`, `log1pmx`                                                                                             |
+| Beta           | `beta`, `lbeta`, `betainc`, `betaincc`, `betaincinv`, `betainccinv`, `betainc_pq`, `betainc_factor`                                                                                                                                                                                                    |
+| Error function | `erf`, `erfc`, `erfinv`, `erfcinv`, `erfcx`, `erfi`, `dawson`, `ndtr`, `ndtri`, `ndtri_pq`, `wofz`                                                                                                                                                                                                     |
+| Complex        | `Elementary` (`sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`, their inverses, `log10`, `log2`, `cbrt`, `expm1`, `ln1p`, `is_close` as methods, C99 Annex G branch cuts), `cgamma`, `clgamma`, `crgamma`, `cdigamma`, `cerf`, `cerfc`, `cerfcx`, `cerfi`, `cdawson`, `czeta`, `wofz`, `hankel1`, `hankel2` |
+| Bessel         | `j0`, `j1`, `jn`, `jv`, `jve`, `y0`, `y1`, `yn`, `yv`, `yve`, `i0`, `i1`, `iv`, `i0e`, `i1e`, `ive`, `k0`, `k1`, `kn`, `kv`, `k0e`, `k1e`, `kve`, `hankel1`, `hankel2`, `hankel1e`, `hankel2e`, `spherical_jn`, `spherical_yn`, `spherical_in`, `spherical_kn`                                         |
+| Airy, Struve   | `airy`, `airye`, `ai`, `aip`, `bi`, `bip`, `struve_h`, `struve_l`                                                                                                                                                                                                                                      |
+| Zeta           | `zeta`, `zetac`, `hurwitz`, `czeta`                                                                                                                                                                                                                                                                    |
+| Elliptic       | `ellipk`, `ellipkm1`, `ellipe`, `ellipkinc`, `ellipeinc`, `ellippi`, `ellippiinc`, `elliprf`, `elliprd`, `elliprj`, `elliprc`, `elliprg`, `ellipj`                                                                                                                                                     |
+| Integrals      | `e1`, `ei`, `expn`, `sici`, `si`, `ci`, `shichi`, `shi`, `chi`, `fresnel`                                                                                                                                                                                                                              |
+| Lambert W      | `lambertw` (branches 0 and -1)                                                                                                                                                                                                                                                                         |
+| Legendre       | `assoc_legendre_p`, `lpmv`, `sph_legendre_p`, `sph_harm`                                                                                                                                                                                                                                               |
+| Polynomials    | `eval_legendre`, `eval_chebyt`, `eval_chebyu`, `eval_hermite`, `eval_hermitenorm`, `eval_laguerre`, `eval_genlaguerre`, `eval_gegenbauer`, `eval_jacobi`                                                                                                                                               |
+| Gauss rules    | `roots_legendre`, `roots_chebyt`, `roots_chebyu`, `roots_hermite`, `roots_hermitenorm`, `roots_laguerre`, `roots_genlaguerre`, `roots_gegenbauer`, `roots_jacobi`                                                                                                                                      |
+| Combinatorics  | `factorial`, `factorial2`, `lfactorial`, `comb`, `multicomb`, `perm`, `binom`, `stirling2`, and the exact `int` forms `factorial_exact`, `factorial2_exact`, `comb_exact`, `perm_exact`                                                                                                                |
+| Logistic       | `expit`, `logit`, `log_expit`, `log1pexp`, `log1mexp`, `logaddexp`, `logsumexp`, `logsumexp_axis`, `softmax`, `log_softmax`                                                                                                                                                                            |
+| Arrays         | `apply` (parallel element-wise map)                                                                                                                                                                                                                                                                    |
 
 Methods, each cited in its function's docs: Taylor series about 2 and
 Stirling's series for ln Gamma; DiDonato and Morris for the incomplete

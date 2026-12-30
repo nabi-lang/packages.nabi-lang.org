@@ -24,29 +24,29 @@ Every public read carries `Access-Control-Allow-Origin: *`, so a page on any sit
 
 The package and every version in the index, oldest first.
 
-| Field | Meaning |
-|-------|---------|
-| `name`, `native` | The name as asked for; `false` (`true` under `/api/v1/native/<name>`, a native package) |
-| `owners` | Accounts that may publish it: `{ id, login }`, GitHub's numeric id and login |
-| `orgs` | Organisations and teams shown as owners: `{ id, login }` |
-| `versions` | Each `Version`, below |
-| `official` | Its latest version is official: published from the nabi-lang organization |
-| `downloads`, `recent_downloads` | Downloads of every version's archive: all, and in the last 90 days |
+| Field                           | Meaning                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| `name`, `native`                | The name as asked for; `false` (`true` under `/api/v1/native/<name>`, a native package) |
+| `owners`                        | Accounts that may publish it: `{ id, login }`, GitHub's numeric id and login            |
+| `orgs`                          | Organisations and teams shown as owners: `{ id, login }`                                |
+| `versions`                      | Each `Version`, below                                                                   |
+| `official`                      | Its latest version is official: published from the nabi-lang organization               |
+| `downloads`, `recent_downloads` | Downloads of every version's archive: all, and in the last 90 days                      |
 
 Each `Version`:
 
-| Field | Meaning |
-|-------|---------|
-| `version` | Semver |
-| `yanked`, `yank_message` | Yanked (new resolutions skip it), and why (`none` when not given) |
-| `removed` | Why the registry took it down; `none` when it did not |
-| `deps` | Dependencies, as the index line has them |
-| `meta` | What it was published with: `description`, `license`, `keywords`, `categories`, `repository`, .. (only the fields given) |
-| `has_readme` | A README was sent with it (see README) |
-| `archive` | `{ sha256, size, url }` of its source archive; `none` when the registry keeps none |
-| `downloads`, `recent_downloads` | Downloads of its archive: all, and in the last 90 days (UTC days, today included) |
+| Field                                      | Meaning                                                                                                                                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`                                  | Semver                                                                                                                                                                                                      |
+| `yanked`, `yank_message`                   | Yanked (new resolutions skip it), and why (`none` when not given)                                                                                                                                           |
+| `removed`                                  | Why the registry took it down; `none` when it did not                                                                                                                                                       |
+| `deps`                                     | Dependencies, as the index line has them                                                                                                                                                                    |
+| `meta`                                     | What it was published with: `description`, `license`, `keywords`, `categories`, `repository`, .. (only the fields given)                                                                                    |
+| `has_readme`                               | A README was sent with it (see README)                                                                                                                                                                      |
+| `archive`                                  | `{ sha256, size, url }` of its source archive; `none` when the registry keeps none                                                                                                                          |
+| `downloads`, `recent_downloads`            | Downloads of its archive: all, and in the last 90 days (UTC days, today included)                                                                                                                           |
 | `published_by`, `yanked_by`, `unyanked_by` | `{ id, login, at }`: the GitHub account and the unix time; for trusted publishing the repository's owner, with `via { repository, workflow, ref, run_id, run_attempt, owner_id }`; `none` when not recorded |
-| `official` | Published from the nabi-lang organization |
+| `official`                                 | Published from the nabi-lang organization                                                                                                                                                                   |
 
 `GET /api/v1/native/<name>` is the same for a native package (a C library the index describes); it has no archives, and its downloads are 0.
 
@@ -60,14 +60,14 @@ The results come in pages: `per_page` (1 to 100, 100 by default) and `page` (fro
 
 Asked for no format (no `format`, and an `Accept` that names neither JSON nor NABION), the answer is JSON, a list of the page's packages, with the number of all results in `X-Total-Count`:
 
-| Field | Meaning |
-|-------|---------|
-| `name` | The package's name |
-| `version` | Its latest version (the highest not yanked, a release over a pre-release) |
-| `description` | Its description as the site shows it; `""` when it has none |
-| `keywords` | Its keywords, as published |
-| `native` | A native package |
-| `official` | An official package |
+| Field         | Meaning                                                                   |
+| ------------- | ------------------------------------------------------------------------- |
+| `name`        | The package's name                                                        |
+| `version`     | Its latest version (the highest not yanked, a release over a pre-release) |
+| `description` | Its description as the site shows it; `""` when it has none               |
+| `keywords`    | Its keywords, as published                                                |
+| `native`      | A native package                                                          |
+| `official`    | An official package                                                       |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
@@ -137,16 +137,16 @@ curl 'https://packages.nabi-lang.org/api/v1/advisories?format=json'
 
 `GET /api/v1/advisories/<id>` is one (`NABI-2026-0001`), `GET /api/v1/packages/<name>/advisories` those of a package. A record:
 
-| Field | Meaning |
-|-------|---------|
-| `id` | `NABI-<year>-<number>` |
-| `aliases` | The same vulnerability elsewhere: `CVE-..`, `GHSA-..` |
-| `summary`, `details` | One line; Markdown |
-| `affected` | Each `{ package: { ecosystem: "Nabi", name }, ranges, versions }`; a range is `{ type: "SEMVER", events }`, each event one of `introduced` (`"0"`: from the first version), `fixed`, `last_affected`, `limit` |
-| `severity` | `{ type: "CVSS_V3", score: "CVSS:3.1/.." }` (or `CVSS_V4`); may be empty |
-| `references` | `{ type, url }`; the first is the advisory's page here |
-| `credits` | `{ name, contact, type }` |
-| `published`, `modified`, `withdrawn` | RFC 3339 times, UTC; `withdrawn` only on a withdrawn one |
+| Field                                | Meaning                                                                                                                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                 | `NABI-<year>-<number>`                                                                                                                                                                                        |
+| `aliases`                            | The same vulnerability elsewhere: `CVE-..`, `GHSA-..`                                                                                                                                                         |
+| `summary`, `details`                 | One line; Markdown                                                                                                                                                                                            |
+| `affected`                           | Each `{ package: { ecosystem: "Nabi", name }, ranges, versions }`; a range is `{ type: "SEMVER", events }`, each event one of `introduced` (`"0"`: from the first version), `fixed`, `last_affected`, `limit` |
+| `severity`                           | `{ type: "CVSS_V3", score: "CVSS:3.1/.." }` (or `CVSS_V4`); may be empty                                                                                                                                      |
+| `references`                         | `{ type, url }`; the first is the advisory's page here                                                                                                                                                        |
+| `credits`                            | `{ name, contact, type }`                                                                                                                                                                                     |
+| `published`, `modified`, `withdrawn` | RFC 3339 times, UTC; `withdrawn` only on a withdrawn one                                                                                                                                                      |
 
 A version is affected when a range covers it (evaluated as OSV says: from each `introduced` up to the next `fixed`, through a `last_affected`) or `versions` lists it, and the advisory is not withdrawn. Package and version pages show the advisories that affect them.
 
@@ -202,16 +202,16 @@ Each address may make 300 reads a minute of `/api/v1/` (and of searches and miss
 
 An error is a status and `Error { message: ".." }` (`{"message": ".."}` in JSON) saying what to do instead.
 
-| Status | When |
-|--------|------|
-| 400 | A bad `format`, or a bad search (see Search) |
-| 401, 403 | A delete without a token, or with one that may not delete this package |
-| 404 | No such package, version, README, archive, docs, advisory or index file, or no such route |
-| 405 | A method other than `GET` or `HEAD` (or `DELETE` of a version) |
-| 409 | A delete past 72 hours, or of a version another package depends on: yank it instead |
-| 429 | Over the rate limit; wait `Retry-After` seconds |
-| 451 | The registry took the package or version down; `message` says why |
-| 500, 503 | The registry failed; try again later |
+| Status   | When                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------- |
+| 400      | A bad `format`, or a bad search (see Search)                                              |
+| 401, 403 | A delete without a token, or with one that may not delete this package                    |
+| 404      | No such package, version, README, archive, docs, advisory or index file, or no such route |
+| 405      | A method other than `GET` or `HEAD` (or `DELETE` of a version)                            |
+| 409      | A delete past 72 hours, or of a version another package depends on: yank it instead       |
+| 429      | Over the rate limit; wait `Retry-After` seconds                                           |
+| 451      | The registry took the package or version down; `message` says why                         |
+| 500, 503 | The registry failed; try again later                                                      |
 
 ## Health
 

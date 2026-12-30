@@ -2,14 +2,14 @@
 
 Syntax highlighting for Nabi and NABION, in one place:
 
-| Path | What |
-|------|------|
-| `grammars/nabi.tmLanguage.json`, `grammars/nabion.tmLanguage.json` | TextMate grammars (`source.nabi`, `source.nabion`) |
-| `tree-sitter/nabi/`, `tree-sitter/nabion/` | tree-sitter grammars and queries |
-| `src/` | the Nabi library: a tokenizer and HTML highlighter |
-| `corpus/` | small `.nabi` / `.nabion` files with the scopes every highlighter must give |
+| Path                                                                        | What                                                                             |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `grammars/nabi.tmLanguage.json`, `grammars/nabion.tmLanguage.json`          | TextMate grammars (`source.nabi`, `source.nabion`)                               |
+| `tree-sitter/nabi/`, `tree-sitter/nabion/`                                  | tree-sitter grammars and queries                                                 |
+| `src/`                                                                      | the Nabi library: a tokenizer and HTML highlighter                               |
+| `corpus/`                                                                   | small `.nabi` / `.nabion` files with the scopes every highlighter must give      |
 | `grammars/classes.nabion`, [`docs/token-classes.md`](docs/token-classes.md) | the token classes: TextMate scope, tree-sitter capture, LSP type, library `Kind` |
-| `grammars/keywords.nabion` | the keywords of each class |
+| `grammars/keywords.nabion`                                                  | the keywords of each class                                                       |
 
 All three implementations are tested against the same corpus and keep
 the same keyword rules ([docs/token-classes.md](docs/token-classes.md));
@@ -144,16 +144,16 @@ for t in nabi_syntax::tokens("fn main() {}") {
 }
 ```
 
-| Item | Description |
-|------|-------------|
-| `highlight_nabi(src: str) -> str`    | Nabi source to HTML. Tokens become `<span class="...">`; `&` `<` `>` are escaped. Put the result inside `<pre><code>` |
-| `highlight_nabion(src: str) -> str`  | NABION source to HTML. The only keywords are `true` / `false` / `none`; a name before `:` is a field |
-| `tokens(src: str) -> List<Token>`   | Tokens of Nabi source. Concatenating every token's `text` gives back the source |
-| `tokens_nabion(src: str) -> List<Token>` | Tokens of NABION source |
-| `to_html(toks: List<Token>) -> str` | Tokens to the same HTML as `highlight_*` |
-| `Token { kind: Kind, text: str }`   | A piece of the source |
-| `Kind`                              | `Keyword` `Type` `Str` `Number` `Comment` `Attribute` `Text` `Macro` |
-| `Kind::class(self) -> str`          | The token's CSS class: `k` `t` `s` `n` `c` `a` `m`; `""` for `Text` (no span) |
+| Item                                     | Description                                                                                                           |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `highlight_nabi(src: str) -> str`        | Nabi source to HTML. Tokens become `<span class="...">`; `&` `<` `>` are escaped. Put the result inside `<pre><code>` |
+| `highlight_nabion(src: str) -> str`      | NABION source to HTML. The only keywords are `true` / `false` / `none`; a name before `:` is a field                  |
+| `tokens(src: str) -> List<Token>`        | Tokens of Nabi source. Concatenating every token's `text` gives back the source                                       |
+| `tokens_nabion(src: str) -> List<Token>` | Tokens of NABION source                                                                                               |
+| `to_html(toks: List<Token>) -> str`      | Tokens to the same HTML as `highlight_*`                                                                              |
+| `Token { kind: Kind, text: str }`        | A piece of the source                                                                                                 |
+| `Kind`                                   | `Keyword` `Type` `Str` `Number` `Comment` `Attribute` `Text` `Macro`                                                  |
+| `Kind::class(self) -> str`               | The token's CSS class: `k` `t` `s` `n` `c` `a` `m`; `""` for `Text` (no span)                                         |
 
 `Macro` (`m`) marks macro calls (`log!`) and meta template tokens
 (`@macro`, `@Self`); a stylesheet without an `m` rule shows them as

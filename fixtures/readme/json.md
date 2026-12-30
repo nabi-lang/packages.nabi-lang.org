@@ -14,7 +14,7 @@ fn main() throws {
 }
 ```
 
-| Function | Meaning |
-|----------|---------|
-| `from_str` | String to value |
+| Function    | Meaning                    |
+| ----------- | -------------------------- |
+| `from_str`  | String to value            |
 | `to_string` | Value to a one-line string |

@@ -84,7 +84,7 @@ assert(total(xs) == 6.0 && total(1..4) == 6.0 && total([0.5f32, 1.5f32]) == 2.0)
 With the `ops` feature (on by default) matrix code reads like the math:
 
 | Operator         | Meaning                                       | Named form                 |
-|------------------|-----------------------------------------------|----------------------------|
+| ---------------- | --------------------------------------------- | -------------------------- |
 | `a @ b`, `a ⊡ b` | matrix product (matrix or vector either side) | `linalg::matmul`, `matvec` |
 | `a ⊗ b`          | Kronecker product; outer product of vectors   | `linalg::kron`, `outer`    |
 | `a \ b`, `a ⧵ b` | solve `a x = b` (least squares if not square) | `linalg::solve`, `lstsq`   |
@@ -112,15 +112,15 @@ clash with another package's.
 
 ## What is in it
 
-| Area            | Items                                                                 |
-|-----------------|-----------------------------------------------------------------------|
-| Products        | `matmul`, `matvec`, `vecmat`, `dot`, `vdot`, `outer`, `kron`, `matrix_power` |
-| Building        | `eye`, `diag`, `diagonal`, `trace`, `adjoint`, `mat!`                 |
-| Factorizations  | `lu`, `cholesky`, `ldlt`, `qr`, `qr_pivoted`, `svd`, `svd_full`, `eigh`, `eig`, `schur` |
-| Solvers         | `solve`, `lstsq`, `solve_triangular`, `inv`, `pinv`                   |
-| Quantities      | `det`, `slogdet`, `rank`, `cond`, `null_space`, `svdvals`, `eigvalsh` |
-| Norms           | `norm`, `vector_norm`, `matrix_norm` (`Norm::One`, `Two`, `Inf`, `Fro`) |
-| Functions       | `expm`                                                                |
+| Area           | Items                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------- |
+| Products       | `matmul`, `matvec`, `vecmat`, `dot`, `vdot`, `outer`, `kron`, `matrix_power`            |
+| Building       | `eye`, `diag`, `diagonal`, `trace`, `adjoint`, `mat!`                                   |
+| Factorizations | `lu`, `cholesky`, `ldlt`, `qr`, `qr_pivoted`, `svd`, `svd_full`, `eigh`, `eig`, `schur` |
+| Solvers        | `solve`, `lstsq`, `solve_triangular`, `inv`, `pinv`                                     |
+| Quantities     | `det`, `slogdet`, `rank`, `cond`, `null_space`, `svdvals`, `eigvalsh`                   |
+| Norms          | `norm`, `vector_norm`, `matrix_norm` (`Norm::One`, `Two`, `Inf`, `Fro`)                 |
+| Functions      | `expm`                                                                                  |
 
 Methods: LU with partial pivoting (blocked), Cholesky, LDL^T without
 pivoting, Householder QR (LAPACK conventions, optional column pivoting),
@@ -139,16 +139,16 @@ problems, `expm` by scaling and squaring with Pade approximants (Higham
 best of three interleaved runs; "1 core" is the same kernel with the
 parallel split turned off.
 
-| Shape (m x k x n)  | All cores | 1 core |
-|--------------------|----------:|-------:|
-| 64 x 64 x 64       |        17 |     17 |
-| 256 x 256 x 256    |        57 |     25 |
-| 512 x 512 x 512    |        96 |     27 |
-| 1024 x 1024 x 1024 |       122 |     28 |
-| 2048 x 2048 x 2048 |       139 |     29 |
-| 64 x 4000 x 64     |        30 |     20 |
-| 4000 x 64 x 64     |        37 |     20 |
-| 512 x 512 x 512, f32 |     146 |     51 |
+| Shape (m x k x n)    | All cores | 1 core |
+| -------------------- | --------: | -----: |
+| 64 x 64 x 64         |        17 |     17 |
+| 256 x 256 x 256      |        57 |     25 |
+| 512 x 512 x 512      |        96 |     27 |
+| 1024 x 1024 x 1024   |       122 |     28 |
+| 2048 x 2048 x 2048   |       139 |     29 |
+| 64 x 4000 x 64       |        30 |     20 |
+| 4000 x 64 x 64       |        37 |     20 |
+| 512 x 512 x 512, f32 |       146 |     51 |
 
 The kernel packs B into 128 x 256 panels and updates 4-row tiles of C
 four `k` at a time, so each load of B feeds four rows; it runs at the
