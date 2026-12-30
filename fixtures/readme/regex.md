@@ -60,19 +60,19 @@ println(set.matches("GET /item/42").iter());       // [0, 1]
 
 ## Syntax
 
-| | |
-|---|---|
-| `.` | any character but `\n` (`(?s)`: any) |
-| `[abc]` `[a-z]` `[^...]` | classes; nest them, `[a-z&&[^aeiou]]`, `--` difference, `~~` symmetric difference |
-| `[[:alpha:]]` | ASCII POSIX classes |
-| `\d \w \s` `\D \W \S` | Unicode decimal digits, word characters (UTS #18), white space |
+|                                                       |                                                                                                                |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `.`                                                   | any character but `\n` (`(?s)`: any)                                                                           |
+| `[abc]` `[a-z]` `[^...]`                              | classes; nest them, `[a-z&&[^aeiou]]`, `--` difference, `~~` symmetric difference                              |
+| `[[:alpha:]]`                                         | ASCII POSIX classes                                                                                            |
+| `\d \w \s` `\D \W \S`                                 | Unicode decimal digits, word characters (UTS #18), white space                                                 |
 | `\pL` `\p{Greek}` `\p{sc=Latin}` `\p{gc=Nd}` `\P{..}` | general categories, scripts, `Alphabetic`, `White_Space`, `Lowercase`, `Uppercase`, `Any`, `ASCII`, `Assigned` |
-| `^ $` `\A \z` | line or text start and end (`$` is the end of the text unless `(?m)`) |
-| `\b \B` `\< \>` `\b{start} \b{end}` | word boundaries (Unicode) |
-| `* + ? {n} {n,} {n,m}` | greedy; add `?` for lazy |
-| `a\|b` `(..)` `(?:..)` `(?<name>..)` `(?P<name>..)` | alternation and groups |
-| `(?imsxUu)` `(?i:..)` `(?-i)` | case-insensitive, multi-line, `.` matches `\n`, verbose, swap greed, Unicode |
-| `\n \t \x7F \x{1F600} é \U0001F600` | escapes; any ASCII punctuation can be escaped |
+| `^ $` `\A \z`                                         | line or text start and end (`$` is the end of the text unless `(?m)`)                                          |
+| `\b \B` `\< \>` `\b{start} \b{end}`                   | word boundaries (Unicode)                                                                                      |
+| `* + ? {n} {n,} {n,m}`                                | greedy; add `?` for lazy                                                                                       |
+| `a\|b` `(..)` `(?:..)` `(?<name>..)` `(?P<name>..)`   | alternation and groups                                                                                         |
+| `(?imsxUu)` `(?i:..)` `(?-i)`                         | case-insensitive, multi-line, `.` matches `\n`, verbose, swap greed, Unicode                                   |
+| `\n \t \x7F \x{1F600} é \U0001F600`                   | escapes; any ASCII punctuation can be escaped                                                                  |
 
 `regex::escape(text)` makes a pattern that matches `text` itself.
 

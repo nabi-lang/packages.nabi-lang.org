@@ -24,29 +24,29 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 该包及其在索引中的所有版本，按从旧到新排列。
 
-| 字段 | 含义 |
-|------|------|
-| `name`, `native` | 请求时使用的名称；`false`（在 `/api/v1/native/<name>` 下为 `true`，即原生包） |
-| `owners` | 可以发布该包的账户：`{ id, login }`，即 GitHub 的数字 id 和登录名 |
-| `orgs` | 显示为所有者的组织和团队：`{ id, login }` |
-| `versions` | 各个 `Version`，见下文 |
-| `official` | 其最新版本是否为官方版本，即由 nabi-lang 组织发布 |
-| `downloads`, `recent_downloads` | 所有版本压缩包的下载量：总计，以及最近 90 天 |
+| 字段                            | 含义                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `name`, `native`                | 请求时使用的名称；`false`（在 `/api/v1/native/<name>` 下为 `true`，即原生包） |
+| `owners`                        | 可以发布该包的账户：`{ id, login }`，即 GitHub 的数字 id 和登录名             |
+| `orgs`                          | 显示为所有者的组织和团队：`{ id, login }`                                     |
+| `versions`                      | 各个 `Version`，见下文                                                        |
+| `official`                      | 其最新版本是否为官方版本，即由 nabi-lang 组织发布                             |
+| `downloads`, `recent_downloads` | 所有版本压缩包的下载量：总计，以及最近 90 天                                  |
 
 每个 `Version`：
 
-| 字段 | 含义 |
-|------|------|
-| `version` | 语义化版本号 |
-| `yanked`, `yank_message` | 是否已撤回（新的依赖解析会跳过它），以及原因（未说明时为 `none`） |
-| `removed` | 注册表下架它的原因；未下架时为 `none` |
-| `deps` | 依赖，与索引行中的写法相同 |
-| `meta` | 发布时附带的信息：`description`、`license`、`keywords`、`categories`、`repository` 等（只含提供了的字段） |
-| `has_readme` | 是否随版本发送了 README（见 README） |
-| `archive` | 源代码压缩包的 `{ sha256, size, url }`；注册表未保存时为 `none` |
-| `downloads`, `recent_downloads` | 其压缩包的下载量：总计，以及最近 90 天（按 UTC 日计算，含当天） |
+| 字段                                       | 含义                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `version`                                  | 语义化版本号                                                                                                                                                       |
+| `yanked`, `yank_message`                   | 是否已撤回（新的依赖解析会跳过它），以及原因（未说明时为 `none`）                                                                                                  |
+| `removed`                                  | 注册表下架它的原因；未下架时为 `none`                                                                                                                              |
+| `deps`                                     | 依赖，与索引行中的写法相同                                                                                                                                         |
+| `meta`                                     | 发布时附带的信息：`description`、`license`、`keywords`、`categories`、`repository` 等（只含提供了的字段）                                                          |
+| `has_readme`                               | 是否随版本发送了 README（见 README）                                                                                                                               |
+| `archive`                                  | 源代码压缩包的 `{ sha256, size, url }`；注册表未保存时为 `none`                                                                                                    |
+| `downloads`, `recent_downloads`            | 其压缩包的下载量：总计，以及最近 90 天（按 UTC 日计算，含当天）                                                                                                    |
 | `published_by`, `yanked_by`, `unyanked_by` | `{ id, login, at }`：GitHub 账户和 unix 时间；可信发布时为仓库所有者，并附带 `via { repository, workflow, ref, run_id, run_attempt, owner_id }`；未记录时为 `none` |
-| `official` | 是否由 nabi-lang 组织发布 |
+| `official`                                 | 是否由 nabi-lang 组织发布                                                                                                                                          |
 
 `GET /api/v1/native/<name>` 对原生包（由索引描述的 C 库）返回相同的内容；原生包没有压缩包，下载量为 0。
 
@@ -60,14 +60,14 @@ curl -H 'Accept: application/json' https://packages.nabi-lang.org/api/v1/package
 
 未要求格式时（没有 `format`，且 `Accept` 既未指定 JSON 也未指定 NABION），响应是 JSON，为该页的包列表，全部结果的数量在 `X-Total-Count` 中：
 
-| 字段 | 含义 |
-|------|------|
-| `name` | 包名 |
-| `version` | 最新版本（未撤回的最高版本，正式版优先于预发布版） |
-| `description` | 网站上显示的描述；没有时为 `""` |
-| `keywords` | 发布时的关键词 |
-| `native` | 是否为原生包 |
-| `official` | 是否为官方包 |
+| 字段          | 含义                                               |
+| ------------- | -------------------------------------------------- |
+| `name`        | 包名                                               |
+| `version`     | 最新版本（未撤回的最高版本，正式版优先于预发布版） |
+| `description` | 网站上显示的描述；没有时为 `""`                    |
+| `keywords`    | 发布时的关键词                                     |
+| `native`      | 是否为原生包                                       |
+| `official`    | 是否为官方包                                       |
 
 ```sh
 curl 'https://packages.nabi-lang.org/api/v1/search?q=json+parser'
@@ -137,16 +137,16 @@ curl 'https://packages.nabi-lang.org/api/v1/advisories?format=json'
 
 `GET /api/v1/advisories/<id>` 返回单条公告（如 `NABI-2026-0001`），`GET /api/v1/packages/<name>/advisories` 返回某个包的公告。一条记录：
 
-| 字段 | 含义 |
-|------|------|
-| `id` | `NABI-<year>-<number>` |
-| `aliases` | 同一漏洞在其他地方的编号：`CVE-..`、`GHSA-..` |
-| `summary`, `details` | 一行摘要；Markdown 正文 |
-| `affected` | 每项为 `{ package: { ecosystem: "Nabi", name }, ranges, versions }`；区间为 `{ type: "SEMVER", events }`，每个事件是 `introduced`（`"0"` 表示从第一个版本起）、`fixed`、`last_affected`、`limit` 之一 |
-| `severity` | `{ type: "CVSS_V3", score: "CVSS:3.1/.." }`（或 `CVSS_V4`）；可以为空 |
-| `references` | `{ type, url }`；第一项是本站上的公告页面 |
-| `credits` | `{ name, contact, type }` |
-| `published`, `modified`, `withdrawn` | RFC 3339 时间，UTC；`withdrawn` 只出现在已撤销的公告上 |
+| 字段                                 | 含义                                                                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                 | `NABI-<year>-<number>`                                                                                                                                                                                |
+| `aliases`                            | 同一漏洞在其他地方的编号：`CVE-..`、`GHSA-..`                                                                                                                                                         |
+| `summary`, `details`                 | 一行摘要；Markdown 正文                                                                                                                                                                               |
+| `affected`                           | 每项为 `{ package: { ecosystem: "Nabi", name }, ranges, versions }`；区间为 `{ type: "SEMVER", events }`，每个事件是 `introduced`（`"0"` 表示从第一个版本起）、`fixed`、`last_affected`、`limit` 之一 |
+| `severity`                           | `{ type: "CVSS_V3", score: "CVSS:3.1/.." }`（或 `CVSS_V4`）；可以为空                                                                                                                                 |
+| `references`                         | `{ type, url }`；第一项是本站上的公告页面                                                                                                                                                             |
+| `credits`                            | `{ name, contact, type }`                                                                                                                                                                             |
+| `published`, `modified`, `withdrawn` | RFC 3339 时间，UTC；`withdrawn` 只出现在已撤销的公告上                                                                                                                                                |
 
 当某个区间覆盖一个版本（按 OSV 的规则计算：从每个 `introduced` 到下一个 `fixed`，或直到并包括 `last_affected`），或 `versions` 列出了它，且公告未被撤销时，该版本即受影响。包页面和版本页面会显示影响它们的公告。
 
@@ -202,16 +202,16 @@ curl https://packages.nabi-lang.org/index/ge/om/geom
 
 错误由状态码和 `Error { message: ".." }`（JSON 中为 `{"message": ".."}`）组成，消息说明应改为怎样做。消息为英文。
 
-| 状态码 | 何时 |
-|--------|------|
-| 400 | `format` 无效，或搜索无效（见搜索） |
-| 401, 403 | 没有令牌就请求删除，或所用令牌无权删除该包 |
-| 404 | 没有这样的包、版本、README、压缩包、文档、安全公告或索引文件，或没有这样的路由 |
-| 405 | 使用了 `GET` 或 `HEAD`（对版本还有 `DELETE`）以外的方法 |
-| 409 | 超过 72 小时后删除，或删除其他包依赖的版本：请改为撤回 |
-| 429 | 超过速率限制；请等待 `Retry-After` 秒 |
-| 451 | 注册表已下架该包或版本；`message` 说明原因 |
-| 500, 503 | 注册表出错；请稍后重试 |
+| 状态码   | 何时                                                                           |
+| -------- | ------------------------------------------------------------------------------ |
+| 400      | `format` 无效，或搜索无效（见搜索）                                            |
+| 401, 403 | 没有令牌就请求删除，或所用令牌无权删除该包                                     |
+| 404      | 没有这样的包、版本、README、压缩包、文档、安全公告或索引文件，或没有这样的路由 |
+| 405      | 使用了 `GET` 或 `HEAD`（对版本还有 `DELETE`）以外的方法                        |
+| 409      | 超过 72 小时后删除，或删除其他包依赖的版本：请改为撤回                         |
+| 429      | 超过速率限制；请等待 `Retry-After` 秒                                          |
+| 451      | 注册表已下架该包或版本；`message` 说明原因                                     |
+| 500, 503 | 注册表出错；请稍后重试                                                         |
 
 ## 健康检查
 

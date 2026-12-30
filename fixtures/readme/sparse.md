@@ -65,27 +65,27 @@ message says what to call instead.
 the `ops` feature (on by default) linalg's operator tokens work too,
 after `use linalg::ops::*`:
 
-| Operator         | Meaning                                         | Named form              |
-|------------------|-------------------------------------------------|-------------------------|
-| `a @ x`, `a ⊡ x` | product with a vector, dense or sparse matrix   | `matvec`, `matmul`, `matmul_dense` |
-| `a \ b`, `a ⧵ b` | solve `a x = b` by sparse LU (a `Result`)       | `lu(a).solve(b)`        |
-| `a†`             | transpose, sharing the arrays                   | `t`                     |
+| Operator         | Meaning                                       | Named form                         |
+| ---------------- | --------------------------------------------- | ---------------------------------- |
+| `a @ x`, `a ⊡ x` | product with a vector, dense or sparse matrix | `matvec`, `matmul`, `matmul_dense` |
+| `a \ b`, `a ⧵ b` | solve `a x = b` by sparse LU (a `Result`)     | `lu(a).solve(b)`                   |
+| `a†`             | transpose, sharing the arrays                 | `t`                                |
 
 Operators cannot throw, so `@` and `+` panic on a shape mismatch, as
 core's broadcast operators do; the named forms throw.
 
 ## What is in it
 
-| Area            | Items                                                               |
-|-----------------|---------------------------------------------------------------------|
-| Types           | `Csr`, `Csc`, `Coo`, `Sparse` (any of the three)                    |
-| Building        | `from_triplets`, `from_dense`, `new` (compressed arrays), `eye`, `diags`, `kron` |
-| Conversions     | `to_csr`, `to_csc`, `to_coo`, `to_dense`, `t`, `transpose`          |
+| Area            | Items                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Types           | `Csr`, `Csc`, `Coo`, `Sparse` (any of the three)                                       |
+| Building        | `from_triplets`, `from_dense`, `new` (compressed arrays), `eye`, `diags`, `kron`       |
+| Conversions     | `to_csr`, `to_csc`, `to_coo`, `to_dense`, `t`, `transpose`                             |
 | Products        | `matvec`, `rmatvec`, `matmul` (sparse x sparse), `matmul_dense`, `add`, `sub`, `scale` |
-| Access          | `get`, `rows`, `cols`, `diagonal`, `indptr`, `indices`, `data`, `nnz` |
-| Iterative       | `cg`, `gmres`, `bicgstab`, `Solution`, `Operator`, `operator`       |
-| Preconditioners | `Identity`, `Jacobi`, `ilu0`, `ic0`, `Preconditioner`               |
-| Direct          | `cholesky`, `lu`, `Cholesky`, `Lu`, `Order`, `rcm`, `min_degree`    |
+| Access          | `get`, `rows`, `cols`, `diagonal`, `indptr`, `indices`, `data`, `nnz`                  |
+| Iterative       | `cg`, `gmres`, `bicgstab`, `Solution`, `Operator`, `operator`                          |
+| Preconditioners | `Identity`, `Jacobi`, `ilu0`, `ic0`, `Preconditioner`                                  |
+| Direct          | `cholesky`, `lu`, `Cholesky`, `Lu`, `Order`, `rcm`, `min_degree`                       |
 
 Methods: triplets to compressed form by two counting sorts; Gustavson's
 row-by-row sparse product; CG (Hestenes-Stiefel), restarted GMRES with
@@ -102,16 +102,16 @@ degree on the elimination graph.
 One Apple M-series core, `nabi bench` (-O2), on the 2-d five-point
 Laplacian:
 
-| Bench                                   | Time     |
-|-----------------------------------------|----------|
-| SpMV, 300 x 300 grid (448 800 entries)  | 0.70 ms (CSR), 0.55 ms (CSC); about 650-800 M entries/s |
-| `a.matmul(a)`, 100 x 100 grid           | 1.6 ms   |
-| `cg`, 100 x 100 grid, rtol 1e-8         | 20 ms (19 ms with `ic0`) |
-| `gmres` with `ilu0`, 100 x 100 grid     | 38 ms    |
-| `min_degree`, 100 x 100 grid            | 51 ms    |
-| `cholesky` (minimum degree, order included) | 50 ms |
-| `cholesky` with `Order::Rcm`            | 26 ms    |
-| `lu` (minimum degree, order included)   | 68 ms    |
+| Bench                                       | Time                                                    |
+| ------------------------------------------- | ------------------------------------------------------- |
+| SpMV, 300 x 300 grid (448 800 entries)      | 0.70 ms (CSR), 0.55 ms (CSC); about 650-800 M entries/s |
+| `a.matmul(a)`, 100 x 100 grid               | 1.6 ms                                                  |
+| `cg`, 100 x 100 grid, rtol 1e-8             | 20 ms (19 ms with `ic0`)                                |
+| `gmres` with `ilu0`, 100 x 100 grid         | 38 ms                                                   |
+| `min_degree`, 100 x 100 grid                | 51 ms                                                   |
+| `cholesky` (minimum degree, order included) | 50 ms                                                   |
+| `cholesky` with `Order::Rcm`                | 26 ms                                                   |
+| `lu` (minimum degree, order included)       | 68 ms                                                   |
 
 Ballpark reference, not measured side by side: scipy.sparse's CSR
 matvec runs at a similar rate per entry; CHOLMOD and SuperLU factor this

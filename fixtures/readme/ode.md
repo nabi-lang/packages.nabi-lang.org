@@ -116,14 +116,14 @@ let s1 = yoshida ** 100 ⊳ [q0[0], q0[1], p0[0], p0[1]];
 
 ## What is in it
 
-| Area              | Items                                                                 |
-|-------------------|-----------------------------------------------------------------------|
-| Initial values    | `solve_ivp` (`Method::Rk23`, `Rk45`, `Dop853`, `Radau`, `Bdf`, `Rodas`, `Auto`), `Jacobian`, `Event`, `Direction`, `Solution`, `Status`, `Dense` |
-| Fixed step        | `fixed` (`Fixed::Euler`, `Midpoint`, `Heun`, `Rk4`), `euler`, `rk4`   |
-| Hamiltonian       | `symplectic` (`Symplectic::Euler`, `Verlet`, `Leapfrog`, `Yoshida4`, `Yoshida6`), `verlet`, `leapfrog`, `yoshida4`, `Orbit` |
-| Boundary values   | `solve_bvp`, `solve_bvp_params`, `Bvp`, `BvpStatus`                   |
-| Test problems     | `problems::robertson`, `van_der_pol`, `hires`, `oregonator`, `lorenz`, `kepler`, `gravity` |
-| Notation (`ops`)  | `Flow` (`∘`, `*`, `**`), `Advance` (`⊳`)                              |
+| Area             | Items                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Initial values   | `solve_ivp` (`Method::Rk23`, `Rk45`, `Dop853`, `Radau`, `Bdf`, `Rodas`, `Auto`), `Jacobian`, `Event`, `Direction`, `Solution`, `Status`, `Dense` |
+| Fixed step       | `fixed` (`Fixed::Euler`, `Midpoint`, `Heun`, `Rk4`), `euler`, `rk4`                                                                              |
+| Hamiltonian      | `symplectic` (`Symplectic::Euler`, `Verlet`, `Leapfrog`, `Yoshida4`, `Yoshida6`), `verlet`, `leapfrog`, `yoshida4`, `Orbit`                      |
+| Boundary values  | `solve_bvp`, `solve_bvp_params`, `Bvp`, `BvpStatus`                                                                                              |
+| Test problems    | `problems::robertson`, `van_der_pol`, `hires`, `oregonator`, `lorenz`, `kepler`, `gravity`                                                       |
+| Notation (`ops`) | `Flow` (`∘`, `*`, `**`), `Advance` (`⊳`)                                                                                                         |
 
 Methods: the explicit pairs with local extrapolation and Hairer's step
 control and starting step, Shampine's 4th order interpolant for RK45 and

@@ -47,11 +47,11 @@ let w = autodiff::vjp(f, [2.0, 3.0], [1.0, 0.0]); // w^T J in one sweep
 the number type the function is written over, and any `linalg::AsVector`
 point (a `Vector`, a list, an integer range):
 
-| Function over    | Gradient of f: R^n -> R          | Jacobian of R^n -> R^m        |
-|------------------|----------------------------------|-------------------------------|
-| `Dual`           | n evaluations                    | n evaluations (by columns)    |
-| `Duals<N>`       | ceil(n / N) evaluations          | ceil(n / N) evaluations       |
-| `Var`            | 1 evaluation + 1 backward sweep  | 1 evaluation + m sweeps (rows)|
+| Function over | Gradient of f: R^n -> R         | Jacobian of R^n -> R^m         |
+| ------------- | ------------------------------- | ------------------------------ |
+| `Dual`        | n evaluations                   | n evaluations (by columns)     |
+| `Duals<N>`    | ceil(n / N) evaluations         | ceil(n / N) evaluations        |
+| `Var`         | 1 evaluation + 1 backward sweep | 1 evaluation + m sweeps (rows) |
 
 `hessian` (over `HyperDual`) takes n (n + 1) / 2 evaluations; `jvp` (over
 `Dual`) and `vjp` (over `Var`) one. A `Tape` can also be used by hand:
@@ -62,13 +62,13 @@ variable; every `Var` of one computation must come from one tape.
 
 With the `ops` feature (on by default):
 
-| Notation      | Meaning                                                    | Named form                  |
-|---------------|------------------------------------------------------------|-----------------------------|
-| `3.0 + 1.0ε`  | the dual number 3 + ε (a number suffix)                    | `Dual::var(3.0)`            |
-| `∂(f)`        | f' as a function (f over `Dual`, `Var`, `HyperDual`, `Jet`) | `derivative(f, x)`         |
-| `∂(f, n)`     | the n-th derivative as a function (f over `Jet`; `HyperDual` up to 2) | `derivatives(f, x, n)` |
-| `∇(f)`        | the gradient (or Jacobian) of f as a function              | `grad(f, x)`, `jacobian(f, x)` |
-| `∇(a)`        | the gradient of samples `a` on a unit grid, as samples      | interpolate's `gradient`    |
+| Notation     | Meaning                                                               | Named form                     |
+| ------------ | --------------------------------------------------------------------- | ------------------------------ |
+| `3.0 + 1.0ε` | the dual number 3 + ε (a number suffix)                               | `Dual::var(3.0)`               |
+| `∂(f)`       | f' as a function (f over `Dual`, `Var`, `HyperDual`, `Jet`)           | `derivative(f, x)`             |
+| `∂(f, n)`    | the n-th derivative as a function (f over `Jet`; `HyperDual` up to 2) | `derivatives(f, x, n)`         |
+| `∇(f)`       | the gradient (or Jacobian) of f as a function                         | `grad(f, x)`, `jacobian(f, x)` |
+| `∇(a)`       | the gradient of samples `a` on a unit grid, as samples                | interpolate's `gradient`       |
 
 `∂` and `∇` return the derivative in the form of what they are given,
 never a value at a point: a function for a function, a spline for a
@@ -99,7 +99,7 @@ Gradient of Rosenbrock's function, Apple M-series core, `nabi bench`
 (-O2), per gradient:
 
 | n     | `Dual`  | `Duals<8>` | `Var`   | one f64 evaluation |
-|-------|---------|------------|---------|--------------------|
+| ----- | ------- | ---------- | ------- | ------------------ |
 | 10    | 1.1 us  | 2.3 us     | 1.2 us  |                    |
 | 100   | 106 us  | 141 us     | 10.6 us | 0.63 us            |
 | 1000  | 11.0 ms | 14.5 ms    | 140 us  |                    |

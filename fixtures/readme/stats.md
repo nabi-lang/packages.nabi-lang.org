@@ -76,14 +76,14 @@ statistics do not throw: empty input gives NaN, as NumPy, and
 With the `ops` feature (on by default) code reads like the notation
 of a statistics text:
 
-| Form        | Meaning                                                   | Named form                     |
-|-------------|-----------------------------------------------------------|--------------------------------|
-| `g ~ d`     | a draw from `d` with the `Sampler` `g` ("distributed as") | `d.sample(ref g)`              |
-| `g ~ d.iid(n)` | `n` independent draws                                  | `d.samples(ref g, n)`          |
-| `y ~ x`     | least-squares fit of `y` on `x` with an intercept (R's `lm(y ~ x)`) | `stats::ols(x, y)`   |
-| `m ± h`     | the interval `[m - h, m + h]`                             | `Interval::around(m, h)`       |
-| `95pct`     | the number 0.95                                           | `0.95`                         |
-| `x in ci`   | interval membership (core's `∈`)                          | `ci.lo <= x && x <= ci.hi`     |
+| Form           | Meaning                                                             | Named form                 |
+| -------------- | ------------------------------------------------------------------- | -------------------------- |
+| `g ~ d`        | a draw from `d` with the `Sampler` `g` ("distributed as")           | `d.sample(ref g)`          |
+| `g ~ d.iid(n)` | `n` independent draws                                               | `d.samples(ref g, n)`      |
+| `y ~ x`        | least-squares fit of `y` on `x` with an intercept (R's `lm(y ~ x)`) | `stats::ols(x, y)`         |
+| `m ± h`        | the interval `[m - h, m + h]`                                       | `Interval::around(m, h)`   |
+| `95pct`        | the number 0.95                                                     | `0.95`                     |
+| `x in ci`      | interval membership (core's `∈`)                                    | `ci.lo <= x && x <= ci.hi` |
 
 `~` has a second spelling, `∼` (U+223C TILDE OPERATOR); both bind like
 `==`, and `g ~ d` advances `g`. `±` binds like `+`, so `m ± 1.96 * se`
@@ -112,22 +112,22 @@ package's.
 
 ## What is in it
 
-| Area            | Items |
-|-----------------|-------|
-| Descriptive     | `mean`, `wmean`, `sum`, `var`, `std`, `sem`, `median`, `quantile`, `quantiles`, `percentile` (`QuantileMethod`: 13 methods), `mode`, `min`, `max`, `range`, `iqr`, `skew`, `kurtosis`, `moment`, `zscore`, `describe` |
-| Along an axis   | `axis::{mean, sum, var, std, min, max, median, quantile, skew, kurtosis, apply}` |
-| NaN-aware       | `nan::{count, sum, mean, var, std, median, quantile, min, max}` |
-| Association     | `cov`, `corr` (`CorrMethod::Pearson`, `Spearman`, `Kendall`), `pearson`, `spearman`, `kendall`, `rankdata` (`Ties`) |
-| Histograms      | `histogram`, `bin_edges` (`Bins::Count`, `Width`, `Edges`, `Auto`, `Sturges`, `Scott`, `Fd`, `Sqrt`, `Rice`, `Doane`) |
-| Special         | `special::{lgamma, gamma, digamma, trigamma, gammainc, gammaincc, gammaincinv, gammainccinv, beta, lbeta, betainc, betaincc, betaincinv, erf, erfc, erfinv, erfcinv, ndtr, ndtri}` |
-| Continuous      | `Normal`, `LogNormal`, `Uniform`, `Exponential`, `Gamma`, `Beta`, `ChiSquared`, `StudentT`, `FisherF`, `Cauchy`, `Laplace`, `Weibull` (`Continuous`: `pdf`, `logpdf`, `cdf`, `sf`, `ppf`, `isf`, `mean`, `var`, `median`, `interval`) |
-| Discrete        | `Bernoulli`, `Binomial`, `Poisson`, `Geometric`, `NegativeBinomial` (`Discrete`: `pmf`, `logpmf`, `cdf`, `sf`, `ppf`, `mean`, `var`) |
-| Multivariate    | `Multinomial`, `MultivariateNormal` |
-| Sampling        | `Distribution::{sample, samples, iid}` with any `Rng`, `Sampler` |
-| Fits (MLE)      | `fit` on `Normal`, `LogNormal`, `Uniform`, `Exponential`, `Gamma`, `Laplace`, `Bernoulli`, `Binomial`, `Poisson`, `Geometric`, `Multinomial`, `MultivariateNormal` |
-| Tests           | `ttest_1samp`, `ttest_ind` (Welch or pooled), `ttest_rel`, `chisquare`, `chi2_contingency`, `fisher_exact`, `kstest`, `ks_2samp`, `shapiro`, `mannwhitneyu`, `wilcoxon` (one sample or pairs), `f_oneway`, `pearsonr`, `spearmanr`, `kendalltau` (`Alternative`) |
-| Regression      | `ols`, `wls` (`Ols`: coefficients, standard errors, t, p, R^2, adjusted R^2, F, residuals, `predict`, `ci`), `logistic` (IRLS), `polyfit`, `polyval` |
-| Resampling      | `bootstrap` (`BootMethod::Percentile`, `Basic`, `Bca`) |
+| Area          | Items                                                                                                                                                                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Descriptive   | `mean`, `wmean`, `sum`, `var`, `std`, `sem`, `median`, `quantile`, `quantiles`, `percentile` (`QuantileMethod`: 13 methods), `mode`, `min`, `max`, `range`, `iqr`, `skew`, `kurtosis`, `moment`, `zscore`, `describe`                                            |
+| Along an axis | `axis::{mean, sum, var, std, min, max, median, quantile, skew, kurtosis, apply}`                                                                                                                                                                                 |
+| NaN-aware     | `nan::{count, sum, mean, var, std, median, quantile, min, max}`                                                                                                                                                                                                  |
+| Association   | `cov`, `corr` (`CorrMethod::Pearson`, `Spearman`, `Kendall`), `pearson`, `spearman`, `kendall`, `rankdata` (`Ties`)                                                                                                                                              |
+| Histograms    | `histogram`, `bin_edges` (`Bins::Count`, `Width`, `Edges`, `Auto`, `Sturges`, `Scott`, `Fd`, `Sqrt`, `Rice`, `Doane`)                                                                                                                                            |
+| Special       | `special::{lgamma, gamma, digamma, trigamma, gammainc, gammaincc, gammaincinv, gammainccinv, beta, lbeta, betainc, betaincc, betaincinv, erf, erfc, erfinv, erfcinv, ndtr, ndtri}`                                                                               |
+| Continuous    | `Normal`, `LogNormal`, `Uniform`, `Exponential`, `Gamma`, `Beta`, `ChiSquared`, `StudentT`, `FisherF`, `Cauchy`, `Laplace`, `Weibull` (`Continuous`: `pdf`, `logpdf`, `cdf`, `sf`, `ppf`, `isf`, `mean`, `var`, `median`, `interval`)                            |
+| Discrete      | `Bernoulli`, `Binomial`, `Poisson`, `Geometric`, `NegativeBinomial` (`Discrete`: `pmf`, `logpmf`, `cdf`, `sf`, `ppf`, `mean`, `var`)                                                                                                                             |
+| Multivariate  | `Multinomial`, `MultivariateNormal`                                                                                                                                                                                                                              |
+| Sampling      | `Distribution::{sample, samples, iid}` with any `Rng`, `Sampler`                                                                                                                                                                                                 |
+| Fits (MLE)    | `fit` on `Normal`, `LogNormal`, `Uniform`, `Exponential`, `Gamma`, `Laplace`, `Bernoulli`, `Binomial`, `Poisson`, `Geometric`, `Multinomial`, `MultivariateNormal`                                                                                               |
+| Tests         | `ttest_1samp`, `ttest_ind` (Welch or pooled), `ttest_rel`, `chisquare`, `chi2_contingency`, `fisher_exact`, `kstest`, `ks_2samp`, `shapiro`, `mannwhitneyu`, `wilcoxon` (one sample or pairs), `f_oneway`, `pearsonr`, `spearmanr`, `kendalltau` (`Alternative`) |
+| Regression    | `ols`, `wls` (`Ols`: coefficients, standard errors, t, p, R^2, adjusted R^2, F, residuals, `predict`, `ci`), `logistic` (IRLS), `polyfit`, `polyval`                                                                                                             |
+| Resampling    | `bootstrap` (`BootMethod::Percentile`, `Basic`, `Bca`)                                                                                                                                                                                                           |
 
 Methods: core's pairwise summation and the corrected two-pass variance
 (`Array::sum`, `mean`, `var`, and the `_along` forms behind

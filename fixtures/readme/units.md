@@ -82,20 +82,20 @@ println((lookup("G") ?? panic("G")).uncertainty); // 0.0000000000000015
 
 ## What is in it
 
-| Item | Contents |
-|---|---|
-| `Quantity<V, L, M, T, I, K, N, J>` | a value of type `V` in SI units; the seven exponents are length, mass, time, current, temperature, amount, luminous intensity. `* / + -`, comparisons, `√`, `.squared()`, `.powi::<n>()`, `.to(u)`, `.value_in(u)`, `f"{q:.3}"`, `f"{q:.2e}"`, `.format(spec)` for a spec chosen at run time, `.measure()` |
-| `kinds` | names for 46 dimensions: `Length`, `Velocity`, `Force`, `Pressure`, `Entropy`, ...; each takes the value type, `Length<f32>`, `f64` when left out |
-| `symbols` | about 170 unit constants: `m`, `km`, `μm`, `inch`, `mi`, `kg`, `lb`, `s`, `ms`, `h`, `Hz`, `N`, `J`, `kWh`, `eV`, `W`, `hp`, `Pa`, `bar`, `atm`, `psi`, `V`, `Ω`, `F`, `T`, `K`, `mol`, `deg`, `kn`, `mph`, `m²`, `s²`, `s⁻¹`, ...; `degC`, `degF`, `degR`, `kelvin` scales |
-| `Unit<..>` | a static unit: symbol and scale; `*` and `/` combine units, `.of(x)`, `.array(a)` |
-| `DynUnit`, `Measure` | units and values with a run-time dimension: `DynUnit::parse`, `Measure::parse`, `.to`, `.to_str`, `.fixed()` |
-| `Dim` | a dimension as a value: algebra, `.symbol()`, `.ascii()`, `.name()` |
-| `Temperature`, `temperature::Scale` | readings on the Kelvin, Celsius, Fahrenheit and Rankine scales |
-| `constants` | `c`, `h`, `hbar`, `e`, `k_B`, `N_A`, `R`, `F`, `sigma`, `G`, `alpha`, `mu_0`, `epsilon_0`, `m_e`, `m_p`, `m_n`, `m_u`, `a_0`, `R_inf`, ...; `codata()`, `lookup` |
-| `unit::catalogue`, `unit::prefix` | the unit catalogue (NIST SP 811 factors) and the 24 SI prefixes, quecto to quetta |
-| `literals` | number suffixes (feature `literals`, on by default) |
-| `ops` | `q → u` conversion and `x°` degrees (feature `ops`, on by default) |
-| `UnitError` | what went wrong: `Mismatch`, `Unknown` (with a suggestion), `Syntax`, `Value` |
+| Item                                | Contents                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Quantity<V, L, M, T, I, K, N, J>`  | a value of type `V` in SI units; the seven exponents are length, mass, time, current, temperature, amount, luminous intensity. `* / + -`, comparisons, `√`, `.squared()`, `.powi::<n>()`, `.to(u)`, `.value_in(u)`, `f"{q:.3}"`, `f"{q:.2e}"`, `.format(spec)` for a spec chosen at run time, `.measure()` |
+| `kinds`                             | names for 46 dimensions: `Length`, `Velocity`, `Force`, `Pressure`, `Entropy`, ...; each takes the value type, `Length<f32>`, `f64` when left out                                                                                                                                                          |
+| `symbols`                           | about 170 unit constants: `m`, `km`, `μm`, `inch`, `mi`, `kg`, `lb`, `s`, `ms`, `h`, `Hz`, `N`, `J`, `kWh`, `eV`, `W`, `hp`, `Pa`, `bar`, `atm`, `psi`, `V`, `Ω`, `F`, `T`, `K`, `mol`, `deg`, `kn`, `mph`, `m²`, `s²`, `s⁻¹`, ...; `degC`, `degF`, `degR`, `kelvin` scales                                |
+| `Unit<..>`                          | a static unit: symbol and scale; `*` and `/` combine units, `.of(x)`, `.array(a)`                                                                                                                                                                                                                          |
+| `DynUnit`, `Measure`                | units and values with a run-time dimension: `DynUnit::parse`, `Measure::parse`, `.to`, `.to_str`, `.fixed()`                                                                                                                                                                                               |
+| `Dim`                               | a dimension as a value: algebra, `.symbol()`, `.ascii()`, `.name()`                                                                                                                                                                                                                                        |
+| `Temperature`, `temperature::Scale` | readings on the Kelvin, Celsius, Fahrenheit and Rankine scales                                                                                                                                                                                                                                             |
+| `constants`                         | `c`, `h`, `hbar`, `e`, `k_B`, `N_A`, `R`, `F`, `sigma`, `G`, `alpha`, `mu_0`, `epsilon_0`, `m_e`, `m_p`, `m_n`, `m_u`, `a_0`, `R_inf`, ...; `codata()`, `lookup`                                                                                                                                           |
+| `unit::catalogue`, `unit::prefix`   | the unit catalogue (NIST SP 811 factors) and the 24 SI prefixes, quecto to quetta                                                                                                                                                                                                                          |
+| `literals`                          | number suffixes (feature `literals`, on by default)                                                                                                                                                                                                                                                        |
+| `ops`                               | `q → u` conversion and `x°` degrees (feature `ops`, on by default)                                                                                                                                                                                                                                         |
+| `UnitError`                         | what went wrong: `Mismatch`, `Unknown` (with a suggestion), `Syntax`, `Value`                                                                                                                                                                                                                              |
 
 ### Reading a type error
 
@@ -105,12 +105,12 @@ N, J`: `Quantity<f64, 1, 0, 1, 0, 0, 0, 0>` is a length times a time (m·s).
 
 ### Operators
 
-| Operator | Meaning | Level |
-|---|---|---|
-| `q → u` (U+2192) | `q.to(u)`: the quantity in unit `u`; a `Measure` on the right gives a `Result` | `\|`: `a + b → km` converts the sum |
-| `x°` (U+00B0) | `x` degrees as an angle in radians, a dimensionless quantity | postfix `?`: `-30°` is `-(30°)` |
-| `√q` | square root; every exponent must be even, else it does not compile | core's prefix `√` |
-| `q ** n` | a `Measure`: `n` is a value, so the dimension is too. `q.powi::<n>()` and `q.squared()` stay static | `**` |
+| Operator         | Meaning                                                                                             | Level                               |
+| ---------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `q → u` (U+2192) | `q.to(u)`: the quantity in unit `u`; a `Measure` on the right gives a `Result`                      | `\|`: `a + b → km` converts the sum |
+| `x°` (U+00B0)    | `x` degrees as an angle in radians, a dimensionless quantity                                        | postfix `?`: `-30°` is `-(30°)`     |
+| `√q`             | square root; every exponent must be even, else it does not compile                                  | core's prefix `√`                   |
+| `q ** n`         | a `Measure`: `n` is a value, so the dimension is too. `q.powi::<n>()` and `q.squared()` stay static | `**`                                |
 
 ### Literals and other packages
 
@@ -163,11 +163,11 @@ The dimension is only in the types, so quantity code runs as fast as bare
 operators on quantity arrays fuses into one loop with no intermediate arrays,
 as on bare arrays. 1e7 values, `nabi bench`, one Apple M-series core:
 
-| Formula | bare `f64` | quantities |
-|---|---|---|
-| `d[i] / t[i] + v0`, summed in a counted loop | 5.66 ms | 5.66 ms |
-| `d ./ t .+ v0`, arrays | 5.29 ms | 5.35 ms |
-| `m .* v .* v .* 0.5`, arrays | 5.36 ms | 5.39 ms |
+| Formula                                      | bare `f64` | quantities |
+| -------------------------------------------- | ---------- | ---------- |
+| `d[i] / t[i] + v0`, summed in a counted loop | 5.66 ms    | 5.66 ms    |
+| `d ./ t .+ v0`, arrays                       | 5.29 ms    | 5.35 ms    |
+| `m .* v .* v .* 0.5`, arrays                 | 5.36 ms    | 5.39 ms    |
 
 Logarithmic units (decibel, neper) are not in this version.
 

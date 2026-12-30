@@ -86,12 +86,12 @@ DOUBLE, `bool`, `str` to utf8 / STRING, `cat` to a utf8 dictionary (a
 dictionary page in Parquet), `date` to date32 / DATE, `datetime` to
 timestamp[ns] / TIMESTAMP(NANOS); nulls stay nulls both ways.
 
-| | Arrow IPC | Parquet |
-|---|---|---|
-| Write | file and stream format, record batches of a set size, uncompressed | data pages v1, PLAIN and dictionary encodings, row groups and pages of a set size, min / max statistics, Snappy or none, the Arrow schema in the metadata |
-| Read | file and stream format, delta and replacement dictionaries, ZSTD and LZ4 frame bodies | data pages v1 and v2; PLAIN, dictionary, RLE, DELTA_BINARY_PACKED, DELTA_LENGTH_BYTE_ARRAY, DELTA_BYTE_ARRAY, BYTE_STREAM_SPLIT; Snappy, Zstandard or none |
-| Read types | int8 to int64 and uint8 to uint64 (to `i64`), float16 / float32 / float64, bool, utf8, large_utf8, utf8 dictionaries, date32 / date64, timestamps of any unit (a time zone is dropped, values stay UTC), null | INT32 / INT64 of any integer logical type, INT96, every timestamp unit, FLOAT, DOUBLE, FLOAT16, strings |
-| Not read | binary, decimal, time, duration, interval, views, nested types | nested, decimal, time and fixed-length binary columns; gzip, Brotli and LZ4 pages |
+|            | Arrow IPC                                                                                                                                                                                                     | Parquet                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Write      | file and stream format, record batches of a set size, uncompressed                                                                                                                                            | data pages v1, PLAIN and dictionary encodings, row groups and pages of a set size, min / max statistics, Snappy or none, the Arrow schema in the metadata  |
+| Read       | file and stream format, delta and replacement dictionaries, ZSTD and LZ4 frame bodies                                                                                                                         | data pages v1 and v2; PLAIN, dictionary, RLE, DELTA_BINARY_PACKED, DELTA_LENGTH_BYTE_ARRAY, DELTA_BYTE_ARRAY, BYTE_STREAM_SPLIT; Snappy, Zstandard or none |
+| Read types | int8 to int64 and uint8 to uint64 (to `i64`), float16 / float32 / float64, bool, utf8, large_utf8, utf8 dictionaries, date32 / date64, timestamps of any unit (a time zone is dropped, values stay UTC), null | INT32 / INT64 of any integer logical type, INT96, every timestamp unit, FLOAT, DOUBLE, FLOAT16, strings                                                    |
+| Not read   | binary, decimal, time, duration, interval, views, nested types                                                                                                                                                | nested, decimal, time and fixed-length binary columns; gzip, Brotli and LZ4 pages                                                                          |
 
 A column of a type not read is an error naming it, unless `columns`
 leaves it out. Writing Zstandard is not supported (reading is): the
@@ -132,13 +132,13 @@ gives what `collect_unoptimized` gives.
 `nabi bench formats` on one M-series core (`-O2`), a 1e6-row table of an
 `i64`, an `f64` with nulls, a 37-value `str` and a `date`:
 
-| Operation | Time |
-|---|---|
-| Arrow IPC write / read | 87 ms / 60 ms |
-| Parquet write, Snappy / none | 153 ms / 148 ms |
-| Parquet read, Snappy | 91 ms |
-| Filter `id < 100000`, group-by mean: eager read then query | 98 ms |
-| The same as a lazy scan (row groups of 65536 rows) | 20 ms |
+| Operation                                                  | Time            |
+| ---------------------------------------------------------- | --------------- |
+| Arrow IPC write / read                                     | 87 ms / 60 ms   |
+| Parquet write, Snappy / none                               | 153 ms / 148 ms |
+| Parquet read, Snappy                                       | 91 ms           |
+| Filter `id < 100000`, group-by mean: eager read then query | 98 ms           |
+| The same as a lazy scan (row groups of 65536 rows)         | 20 ms           |
 
 Numeric columns and `core::array` arrays share one buffer:
 `Column::from_array(a)` keeps a contiguous array's elements without a
@@ -151,12 +151,12 @@ other tables too.
 
 `table::ops` writes joins and set operations in relational algebra:
 
-| Operator | Meaning                                    |
-|----------|--------------------------------------------|
-| `a ⋈ b`  | inner join on the shared column names       |
-| `a ⟕ b`, `a ⟖ b`, `a ⟗ b` | left, right, full outer join |
-| `a ⋉ b`, `a ▷ b` | semi-join, anti-join                |
-| `a ⋈ b.on(["id"])` | join on named keys                |
+| Operator                  | Meaning                                     |
+| ------------------------- | ------------------------------------------- |
+| `a ⋈ b`                   | inner join on the shared column names       |
+| `a ⟕ b`, `a ⟖ b`, `a ⟗ b` | left, right, full outer join                |
+| `a ⋉ b`, `a ▷ b`          | semi-join, anti-join                        |
+| `a ⋈ b.on(["id"])`        | join on named keys                          |
 | `a ∪ b`, `a ∩ b`, `a ∖ b` | distinct rows of both, of both, of `a` only |
 
 ```nabi

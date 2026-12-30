@@ -95,15 +95,15 @@ Dual numbers have the arithmetic operators (with an `f64` on either side),
 value and the elementary functions as methods. With the `ops` feature (on
 by default) there is more:
 
-| Notation          | Meaning                                         | Named form                   |
-|-------------------|-------------------------------------------------|------------------------------|
-| `3.0 + 1.0ε`      | the dual number 3 + ε (a number suffix)         | `Dual::var(3.0)`             |
-| `c ⩽ b`           | the constraint `c(x) <= b` (level of `<=`)      | `Constraint::le(c, b)`       |
-| `c ⩾ b`           | the constraint `c(x) >= b`                      | `Constraint::ge(c, b)`       |
-| `c ≐ b`           | the constraint `c(x) = b` (level of `==`)       | `Constraint::eq(c, b)`       |
-| `∇(f)`            | the gradient of `f` as a function, by AD        | `optimize::grad(f, x)`       |
-| `∂(f)`            | `f'` as a function, for `f` over `Dual`         | `optimize::derivative(f, x)` |
-| `x ∈ b`           | `x` inside the box `b` (core's `∈`, always on)  | `b.holds(x)`                 |
+| Notation     | Meaning                                        | Named form                   |
+| ------------ | ---------------------------------------------- | ---------------------------- |
+| `3.0 + 1.0ε` | the dual number 3 + ε (a number suffix)        | `Dual::var(3.0)`             |
+| `c ⩽ b`      | the constraint `c(x) <= b` (level of `<=`)     | `Constraint::le(c, b)`       |
+| `c ⩾ b`      | the constraint `c(x) >= b`                     | `Constraint::ge(c, b)`       |
+| `c ≐ b`      | the constraint `c(x) = b` (level of `==`)      | `Constraint::eq(c, b)`       |
+| `∇(f)`       | the gradient of `f` as a function, by AD       | `optimize::grad(f, x)`       |
+| `∂(f)`       | `f'` as a function, for `f` over `Dual`        | `optimize::derivative(f, x)` |
+| `x ∈ b`      | `x` inside the box `b` (core's `∈`, always on) | `b.holds(x)`                 |
 
 ```nabi
 use optimize::Dual;
@@ -135,18 +135,18 @@ with another package's.
 
 ## What is in it
 
-| Area                  | Items                                                                                   |
-|-----------------------|-----------------------------------------------------------------------------------------|
-| Scalar roots          | `bisect`, `brentq`, `ridder`, `toms748`, `newton`, `newton_ad`, `halley`, `secant`, `bracket_root` |
-| Scalar minima         | `bracket`, `golden`, `brent`, `bounded`, `minimize_scalar`                              |
-| Unconstrained         | `minimize`, `nelder_mead`, `powell`, `cg`, `bfgs`, `lbfgs`, `newton_cg`, `trust_dogleg`, `trust_ncg`, `line_search` |
-| Bounds, constraints   | `Bounds`, `lbfgsb`, `projected_gradient`, `Constraint`, `auglag`                        |
-| LP and QP             | `Lp`, `Qp`, `linprog` (`LpMethod::Simplex`, `InteriorPoint`), `quadprog`                |
-| Least squares         | `least_squares` (`LsqMethod::Lm`, `Trf`), `curve_fit`, `Loss`, `Residuals`, `Model`     |
-| Systems               | `root`, `hybr`, `root_newton`, `broyden` (`Broyden::Good`, `Bad`)                       |
-| Global                | `differential_evolution`, `basin_hopping`, `simulated_annealing`                        |
-| Derivatives           | `Dual`, `Smooth`, `grad`, `value_grad`, `jacobian`, `derivative`, `approx_grad`, `approx_jacobian`, `approx_hessian`, `hessian_from_grad`, `complex_step_grad`, `check_grad` |
-| Test problems         | `problems::{rosen, rosen_grad, rosen_hess, rosen_hessp, rosenbrock, booth, beale, himmelblau, powell_singular, wood, sphere, rastrigin, ackley}` |
+| Area                | Items                                                                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scalar roots        | `bisect`, `brentq`, `ridder`, `toms748`, `newton`, `newton_ad`, `halley`, `secant`, `bracket_root`                                                                           |
+| Scalar minima       | `bracket`, `golden`, `brent`, `bounded`, `minimize_scalar`                                                                                                                   |
+| Unconstrained       | `minimize`, `nelder_mead`, `powell`, `cg`, `bfgs`, `lbfgs`, `newton_cg`, `trust_dogleg`, `trust_ncg`, `line_search`                                                          |
+| Bounds, constraints | `Bounds`, `lbfgsb`, `projected_gradient`, `Constraint`, `auglag`                                                                                                             |
+| LP and QP           | `Lp`, `Qp`, `linprog` (`LpMethod::Simplex`, `InteriorPoint`), `quadprog`                                                                                                     |
+| Least squares       | `least_squares` (`LsqMethod::Lm`, `Trf`), `curve_fit`, `Loss`, `Residuals`, `Model`                                                                                          |
+| Systems             | `root`, `hybr`, `root_newton`, `broyden` (`Broyden::Good`, `Bad`)                                                                                                            |
+| Global              | `differential_evolution`, `basin_hopping`, `simulated_annealing`                                                                                                             |
+| Derivatives         | `Dual`, `Smooth`, `grad`, `value_grad`, `jacobian`, `derivative`, `approx_grad`, `approx_jacobian`, `approx_hessian`, `hessian_from_grad`, `complex_step_grad`, `check_grad` |
+| Test problems       | `problems::{rosen, rosen_grad, rosen_hess, rosen_hessp, rosenbrock, booth, beale, himmelblau, powell_singular, wood, sphere, rastrigin, ackley}`                             |
 
 Methods: line searches by More-Thuente (MINPACK-2 dcsrch), Nocedal-Wright
 strong Wolfe zoom and Armijo backtracking; BFGS with a scaled first

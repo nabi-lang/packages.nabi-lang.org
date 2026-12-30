@@ -58,16 +58,16 @@ try butter(4, Band::Lowpass(100.0)) catch e {
 
 ## What is in it
 
-| Module | Contents |
-|---|---|
-| `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftn`, `ifftn`, `fft2`, `ifft2`, `rfftn`, `irfftn`, `Plan`, `RealPlan`, `Norm`, `dct`, `idct`, `dst`, `idst`, `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift`, `next_fast_len` |
-| `conv` | `convolve`, `correlate`, `convolve2d`, `correlate2d`, `correlation_lags`, `Mode`, `Method` |
-| `window` | `hann`, `hamming`, `blackman`, `bartlett`, `kaiser`, `kaiser_beta`, `tukey`, `gaussian`, `Window`, `get` |
-| `filter` | `Band`, `firwin`, `butter`, `cheby1`, `cheby2`, `bessel`, `iirfilter`, `Zpk`, `sos_to_ba`, `lfilter`, `lfilter_state`, `lfilter_zi`, `sosfilt`, `sosfilt_state`, `sosfilt_zi`, `filtfilt`, `sosfiltfilt`, `freqz`, `sosfreqz`, `Response`, `resample`, `decimate`, `detrend` |
-| `spectral` | `welch`, `periodogram`, `Spectrum`, `Scaling`, `stft`, `istft`, `spectrogram`, `hilbert`, `envelope` |
-| `peaks` | `find_peaks`, `Peaks` |
-| `ops` | `⊛` (`Convolve`), `⋆` (`Correlate`) |
-| `units` | `hz`, `khz`, `mhz`, `ms`, `us` number suffixes |
+| Module     | Contents                                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fft`      | `fft`, `ifft`, `rfft`, `irfft`, `fftn`, `ifftn`, `fft2`, `ifft2`, `rfftn`, `irfftn`, `Plan`, `RealPlan`, `Norm`, `dct`, `idct`, `dst`, `idst`, `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift`, `next_fast_len`                                                               |
+| `conv`     | `convolve`, `correlate`, `convolve2d`, `correlate2d`, `correlation_lags`, `Mode`, `Method`                                                                                                                                                                                   |
+| `window`   | `hann`, `hamming`, `blackman`, `bartlett`, `kaiser`, `kaiser_beta`, `tukey`, `gaussian`, `Window`, `get`                                                                                                                                                                     |
+| `filter`   | `Band`, `firwin`, `butter`, `cheby1`, `cheby2`, `bessel`, `iirfilter`, `Zpk`, `sos_to_ba`, `lfilter`, `lfilter_state`, `lfilter_zi`, `sosfilt`, `sosfilt_state`, `sosfilt_zi`, `filtfilt`, `sosfiltfilt`, `freqz`, `sosfreqz`, `Response`, `resample`, `decimate`, `detrend` |
+| `spectral` | `welch`, `periodogram`, `Spectrum`, `Scaling`, `stft`, `istft`, `spectrogram`, `hilbert`, `envelope`                                                                                                                                                                         |
+| `peaks`    | `find_peaks`, `Peaks`                                                                                                                                                                                                                                                        |
+| `ops`      | `⊛` (`Convolve`), `⋆` (`Correlate`)                                                                                                                                                                                                                                          |
+| `units`    | `hz`, `khz`, `mhz`, `ms`, `us` number suffixes                                                                                                                                                                                                                               |
 
 A real signal is anything `linalg::AsVector<f64>` takes: a `Vector` or
 `List` of `f64`, `f32` or integers, a fixed array, a range. Complex ones are

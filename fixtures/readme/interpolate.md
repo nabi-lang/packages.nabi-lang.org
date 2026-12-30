@@ -104,13 +104,13 @@ Errors are one `InterpError` (`TooFewPoints`, `NotSorted`,
 
 With the `ops` feature (on by default), calculus reads like the math:
 
-| Notation          | Meaning                                              | Named form                     |
-|-------------------|------------------------------------------------------|--------------------------------|
+| Notation          | Meaning                                                      | Named form                      |
+| ----------------- | ------------------------------------------------------------ | ------------------------------- |
 | `∂(f)`, `∂(f, n)` | derivative of a spline, PPoly, Polynomial, Chebyshev, as one | `f.derivative(n)`, `f.deriv(n)` |
-| `∫(f, a..b)`      | definite integral of a function or an interpolant    | `quad(f, a..b).value`          |
-| `∇(a)`            | gradient of samples on a unit grid, as samples       | `gradient`, `gradient_nd`      |
-| `a ≈ b`           | equal up to rounding (floats, arrays)                | `a.close(b, tol)`              |
-| `s ⊗ t`           | tensor-product spline `s(x) t(y)`                    | linalg's `Kron`                |
+| `∫(f, a..b)`      | definite integral of a function or an interpolant            | `quad(f, a..b).value`           |
+| `∇(a)`            | gradient of samples on a unit grid, as samples               | `gradient`, `gradient_nd`       |
+| `a ≈ b`           | equal up to rounding (floats, arrays)                        | `a.close(b, tol)`               |
+| `s ⊗ t`           | tensor-product spline `s(x) t(y)`                            | linalg's `Kron`                 |
 
 `∂`, `∫` and `∇` are identifier characters in Nabi, so they are functions
 named by the symbol, called with parentheses. `∂` and `∇` are autodiff's,
@@ -144,16 +144,16 @@ another package's.
 
 ## What is in it
 
-| Area            | Items                                                                 |
-|-----------------|-----------------------------------------------------------------------|
+| Area            | Items                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1-d             | `linear`, `nearest`, `previous`, `next`, `step`, `barycentric`, `pchip`, `akima`, `makima`, `cubic_hermite`, `cubic_spline`, `cubic_spline_with` (`Boundary`), `PPoly`, `Extrapolate`, `Curve` |
-| B-splines       | `BSpline`, `make_interp_spline`, `make_lsq_spline`, `splrep`, `splev`, `splint`, `sproot` |
-| Grids           | `grid` (`GridMethod::Linear`, `Nearest`, `Cubic`), `RegularGrid`, `bilinear`, `bicubic`, `TensorSpline` |
-| Scattered       | `Delaunay`, `KdTree`, `LinearND`, `NearestND`, `Rbf` (`Kernel`), `griddata`, `scatter::orient2d`, `scatter::incircle` |
-| Smoothing       | `make_smoothing_spline`, `savgol_coeffs`, `savgol_filter` (`Edge`), `lowess` |
-| Polynomials     | `Polynomial`, `Chebyshev`                                             |
-| Integration     | `trapezoid`, `cumulative_trapezoid`, `simpson`, `romb`, `quad` (`Quad`), `romberg`, `fixed_quad`, `gauss_legendre`, `dblquad`, `tplquad`, `dblquad_over`, `tplquad_over` |
-| Differentiation | `gradient`, `gradient_nd`, `differentiate`, `fd_weights`, `derivative` (`Estimate`) |
+| B-splines       | `BSpline`, `make_interp_spline`, `make_lsq_spline`, `splrep`, `splev`, `splint`, `sproot`                                                                                                      |
+| Grids           | `grid` (`GridMethod::Linear`, `Nearest`, `Cubic`), `RegularGrid`, `bilinear`, `bicubic`, `TensorSpline`                                                                                        |
+| Scattered       | `Delaunay`, `KdTree`, `LinearND`, `NearestND`, `Rbf` (`Kernel`), `griddata`, `scatter::orient2d`, `scatter::incircle`                                                                          |
+| Smoothing       | `make_smoothing_spline`, `savgol_coeffs`, `savgol_filter` (`Edge`), `lowess`                                                                                                                   |
+| Polynomials     | `Polynomial`, `Chebyshev`                                                                                                                                                                      |
+| Integration     | `trapezoid`, `cumulative_trapezoid`, `simpson`, `romb`, `quad` (`Quad`), `romberg`, `fixed_quad`, `gauss_legendre`, `dblquad`, `tplquad`, `dblquad_over`, `tplquad_over`                       |
+| Differentiation | `gradient`, `gradient_nd`, `differentiate`, `fd_weights`, `derivative` (`Estimate`)                                                                                                            |
 
 Methods: cubic splines by one banded system in the slopes (de Boor),
 PCHIP after Fritsch-Carlson with Fritsch-Butland slopes, Akima (1970) and
